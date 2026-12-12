@@ -2,11 +2,16 @@
 <!--
   The icon an API 26+ launcher loads, home screen and TV home screen alike.
 
-  Two layers, and the mask is the launcher's business: the plate is a flat color
-  and the artwork bleeds to the edges, so a circle, a squircle and a rounded
-  square all crop it to something that still reads as a landscape with a sun.
+  Two layers, and the mask is the launcher's business: the plate is a gradient that runs
+  edge to edge, and the artwork (three photo prints fanned out, the front one a landscape)
+  is inset to 62% of the 108dp canvas so that a circle, a squircle and a rounded square
+  all crop background rather than photographs.
+
+  The prints are what says 相册 without a word: one sun-and-mountains picture is a photo
+  *viewer*, a stack of them is a photo *album*, and that has to survive being drawn at
+  48dp in a 我的应用 list.
 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
+    <background android:drawable="@drawable/ic_launcher_bg" />
     <foreground android:drawable="@drawable/app_icon_foreground" />
 </adaptive-icon>

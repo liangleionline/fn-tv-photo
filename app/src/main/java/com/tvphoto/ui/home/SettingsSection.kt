@@ -458,7 +458,7 @@ private fun VersionPane(viewModel: MainViewModel, paneTop: FocusRequester) {
 
         InfoRow(
             label = stringResource(R.string.settings_version),
-            value = "FN Photo ${BuildConfig.VERSION_NAME}",
+            value = "相册 ${BuildConfig.VERSION_NAME}",
             detail = stringResource(R.string.settings_version_hint),
         )
     }

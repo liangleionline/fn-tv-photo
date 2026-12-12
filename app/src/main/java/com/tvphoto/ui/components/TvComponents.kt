@@ -127,27 +127,47 @@ fun FocusableSurface(
         label = "focus-scale",
     )
 
+    // Two boxes, and the split is the whole point.
+    //
+    // The outer one is the focus target and the click target: it is exactly the space the
+    // card has been given, no more. The inner one carries the scale, the fill and the
+    // border, so what grows is *paint* and never the bounds anyone else measures.
+    //
+    // It used to be one box, scaled — and that made the list shake. Compose scrolls a lazy
+    // container to bring the focused child into view, and the rectangle it brings into view
+    // is the child's bounds **after** its layers are applied: a card at 1.05 is six dp wider
+    // and taller than its slot, so every left/right press asked the grid to scroll by the
+    // couple of pixels that the scale was sticking out by. At the top of the list that
+    // request lands on a container that cannot scroll up and is simply clamped; once the
+    // first row has gone off screen there is room to move, so the row nudged, the nudge
+    // changed which edge was sticking out, and the next frame nudged back — a 震动 of two
+    // or three pixels that follows the focus around. With the scale inside, no such request
+    // is ever made: the focused node's bounds are the slot it already fits in.
     Box(
         modifier = modifier
             .then(longPressKeys)
-            .graphicsLayer {
-                scaleX = scale.value
-                scaleY = scale.value
-            }
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocus?.invoke()
             }
-            .clip(shape)
-            .background(if (focused) focusedContainerColor else containerColor)
-            .border(
-                width = if (focused) 3.dp else 1.dp,
-                color = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.border,
-                shape = shape,
-            )
             .clickable(onClick = onClick),
-        content = content,
-    )
+    ) {
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                }
+                .clip(shape)
+                .background(if (focused) focusedContainerColor else containerColor)
+                .border(
+                    width = if (focused) 3.dp else 1.dp,
+                    color = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.border,
+                    shape = shape,
+                ),
+            content = content,
+        )
+    }
 }
 
 /** How long a card takes to grow into focus. Short enough to still feel immediate. */

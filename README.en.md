@@ -1,4 +1,4 @@
-# FN Photo
+# Photos (FN Photo)
 
 **English** | [简体中文](README.md)
 
@@ -9,7 +9,7 @@ It talks to the fnOS photo gallery's own API — the same one the official app u
 the real timeline, albums, folders, server-side thumbnails, Live Photos and video streaming,
 rather than treating the NAS as a dumb file share.
 
-<img src="artifacts/forum/app-icon.png" width="96" alt="The FN Photo icon">
+<img src="artifacts/forum/app-icon.png" width="96" alt="The Photos icon">
 
 ![Timeline](artifacts/forum/1-timeline.jpg)
 
@@ -241,7 +241,7 @@ from source) are in [`server/README.md`](server/README.md).
 
 - A machine running Docker (fnOS / Synology / QNAP / any Linux) **on the same LAN as the TV and
   the phone**;
-- FN Photo installed on the TV (see **Install** above);
+- **Photos** installed on the TV (see **Install** above);
 - A free port (8080 by default) and a directory for its data.
 
 **Do not expose this port to the internet.** It has no account system beyond one admin token and

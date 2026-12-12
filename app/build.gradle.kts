@@ -11,7 +11,7 @@ plugins {
  * BuildConfig.VERSION_NAME) and the APK's file name, so bumping it here also renames
  * the artifact that gets published.
  */
-val appVersionName = "1.7.1"
+val appVersionName = "1.7.2"
 android {
     namespace = "com.tvphoto"
     compileSdk = 36
@@ -402,7 +402,14 @@ android {
         // on the frame the released one left behind — and a landscape clip arriving on a
         // surface still shaped by a portrait one was squeezed into it. One player for the whole
         // screen, re-pointed at each clip, with a deeper buffer and its own HTTP queue.
-        versionCode = 53
+        // 54 is 1.7.2, the build that stops the grid shaking and gives the app a name and a face.
+        // The shake was the focus scale: a lazy container brings the focused child into view
+        // using its bounds *after* transforms, so a card at 1.05 asked the grid to scroll by
+        // the two pixels it stuck out by, and once the first row had gone off screen there was
+        // room to obey. The scale now lives inside the focus target. And 相册, because a
+        // television's app list is read at three metres: the name is the name of the thing in
+        // the album, and the icon is a stack of prints rather than one landscape.
+        versionCode = 54
         versionName = appVersionName
 
         // How long the app may sit untouched before the 屏保相册 starts playing. The release

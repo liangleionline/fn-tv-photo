@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The plate behind the icon artwork.
+
+  A gradient rather than a flat colour, because the icon is now a stack of photo prints
+  with real depth in it (drawable-xxxhdpi/app_icon_foreground.png) and a flat plate
+  behind a lit object reads as a sticker on a card. Dark navy at the top-left, the app's
+  own teal-tinted navy at the bottom-right, so the artwork's sun has something to sit
+  against.
+
+  A shape drawable and not a bitmap: an adaptive icon's background has to tile 108dp at
+  any density, and a gradient is the one thing that costs nothing to keep resolution
+  independent.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="315"
+        android:centerColor="#16243A"
+        android:endColor="#2A4460"
+        android:startColor="#0B1220"
+        android:type="linear" />
+</shape>

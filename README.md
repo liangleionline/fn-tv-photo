@@ -1,4 +1,4 @@
-# FN Photo
+# 相册（FN Photo）
 
 [English](README.en.md) | **简体中文**
 
@@ -6,7 +6,7 @@
 
 它对接的是飞牛相册自己的接口 —— 也就是官方 App 用的那一套 —— 所以拿到的是真正的时间线、相册、文件夹、服务端缩略图、Live Photo 和视频串流，而不是把 NAS 当成一个笨拙的文件共享。
 
-<img src="artifacts/forum/app-icon.png" width="96" alt="FN Photo 图标">
+<img src="artifacts/forum/app-icon.png" width="96" alt="相册 图标">
 
 ![时间线](artifacts/forum/1-timeline.jpg)
 
@@ -109,14 +109,14 @@
 
 已经签名打包好的 APK 挂在本仓库的 GitHub Release 上，直接下载就行，不必自己构建：
 
-**<https://github.com/liangleionline/fn-tv-photo/releases/latest>** —— `FN-tvphoto-1.7.1.apk`，约 16 MiB。
+**<https://github.com/liangleionline/fn-tv-photo/releases/latest>** —— `FN-tvphoto-1.7.2.apk`，约 16 MiB。
 
 > **第一次装要卸载旧版。** 本仓库用自己的签名（`app/tvphoto.jks`），和上游作者的签名不同，Android 不接受不同签名的包覆盖安装。卸载一次、装上这一版之后，**以后每次升级都不用再卸载**，应用内升级也能直接装。
 
 装到电视上：
 
 ```bash
-adb install -r FN-tvphoto-1.7.1.apk
+adb install -r FN-tvphoto-1.7.2.apk
 ```
 
 装好之后也可以让应用自己升级：**设置 → 版本升级 → 检测升级**，或者在主菜单上看到「设置」旁边的红点时进去看看。
@@ -145,7 +145,7 @@ adb install -r FN-tvphoto-1.7.1.apk
 ### 需要什么
 
 - 一台跑 Docker 的机器（飞牛 / 群晖 / 威联通 / 任何 Linux），**和电视、手机在同一个局域网里**；
-- 电视上先装好 FN Photo（见上面的**安装**）；
+- 电视上先装好 **相册**（见上面的**安装**）；
 - 一个空闲端口（默认 8080）和一个目录（放数据）。
 
 **这个端口不要映射到公网。** 它除了一个管理员口令没有账号体系、评论对所有能连到它的人可见，局域网是它的设计边界。
