@@ -11,7 +11,7 @@ plugins {
  * BuildConfig.VERSION_NAME) and the APK's file name, so bumping it here also renames
  * the artifact that gets published.
  */
-val appVersionName = "1.7.4"
+val appVersionName = "1.7.5"
 android {
     namespace = "com.tvphoto"
     compileSdk = 36
@@ -425,7 +425,17 @@ android {
         // name, 正在准备您的相册 — carried straight through the timeline fetch into the home
         // screen. No account on the device still goes to the form, because there it is the only
         // way in and the keyboard is the point.
-        versionCode = 56
+        // 57 is 1.7.5, the second attempt at the same complaint, because the first one only
+        // half understood it. 1.7.4 kept the form out of *starting* the app, and the television
+        // still produced one: the splash came up, signed in, then a 401 on the timeline started
+        // a silent re-login whose "recovering" flag was a boolean shared by every screen that
+        // needed it — one of them finishing cleared it while another was still running — and in
+        // that gap the app fell through to the login form, which focused its address field and
+        // raised the keyboard. So: the flag is a count now, and the form has stopped being a
+        // fallback at all. A device with an account keeps the transition screen whether the
+        // sign-in is running, silent, or failed; failing says why and waits for OK; Back is the
+        // only way to the form, and signing out is the other. versionCode 57.
+        versionCode = 57
         versionName = appVersionName
 
         // How long the app may sit untouched before the 屏保相册 starts playing. The release

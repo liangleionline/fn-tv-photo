@@ -45,6 +45,7 @@ import com.tvphoto.domain.appendNewItems
 import com.tvphoto.domain.changedMonthIds
 import com.tvphoto.domain.pruneRemovedItems
 import com.tvphoto.domain.timelineYears
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,26 +94,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      *
      * Read once, at construction: the answer decides whether the app's first screen is the
      * transition screen or the login form, so it must not change under the UI halfway
-     * through. A sign-in from the form that saves an account does not need it — by then the
-     * form is on screen because it *had* to be.
+     * through. An account saved by a sign-in *from* the form does not need it — by then the
+     * form is on screen because it had to be.
      */
     val canSignInAutomatically: Boolean = container.settings.hasSavedCredentials
 
     /**
-     * False until the start-up sign-in has settled — succeeded, failed, or been cancelled.
+     * True once the app has stopped starting itself: the user cancelled the start-up
+     * sign-in with Back, or signed out on purpose.
      *
-     * This is the switch that keeps the login form off the screen entirely, not merely
-     * briefly. The form is the only screen in the app with text fields, and (in this
-     * version) focusing one is what made the television throw up its on-screen keyboard:
-     * composing the form for a single frame while the sign-in was in flight was therefore
-     * enough to leave a keyboard over the library. With this false from the very first
-     * frame, there is no frame in which the form exists to be focused.
-     *
-     * Starts settled *when there is nothing to sign in with* — no saved account means the
-     * form is the right first screen, and the splash would only be a delay before it.
+     * Only then is the login form shown on a device that has an account. That is the rule
+     * the whole of this version exists for — a form is the only screen here with text
+     * fields, focusing one is what makes a television put its keyboard on screen, and a
+     * keyboard does not go away when the form that opened it does. So the form is not a
+     * state the app drifts into when something fails; it is a place the user has to choose.
      */
-    private val _startupSettled = MutableStateFlow(!container.settings.hasSavedCredentials)
-    val startupSettled: StateFlow<Boolean> = _startupSettled.asStateFlow()
+    private val _startupAbandoned = MutableStateFlow(false)
+    val startupAbandoned: StateFlow<Boolean> = _startupAbandoned.asStateFlow()
+
+    /**
+     * Why the last start-up attempt failed, or null while there is nothing wrong.
+     *
+     * An empty string means "it failed and said nothing useful" — a socket closed without a
+     * message, say. The transition screen has to say *something* in that case, so it has to
+     * be able to tell "no error" from "an error with no text".
+     */
+    private val _startupError = MutableStateFlow<String?>(null)
+    val startupError: StateFlow<String?> = _startupError.asStateFlow()
+
+    private var startupAttempt: Job? = null
 
     /**
      * True while a token that went stale is being replaced behind the user's back.
@@ -585,30 +595,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Sign straight in when credentials are already stored, so a TV user with a
-        // remote never has to type unless the NAS is unreachable or the password
-        // changed. The login screen still appears if this fails.
+        // Sign straight in when credentials are already stored, so a TV user with a remote
+        // never has to type unless the NAS is unreachable or the password changed. Until
+        // that attempt lands, or fails, the transition screen holds the window — see
+        // `startupAbandoned` for why the form is not allowed to stand in for it.
         if (container.settings.hasSavedCredentials) {
-            viewModelScope.launch {
-                try {
-                    container.sessions.signIn(
-                        address = container.settings.host,
-                        userName = container.settings.userName,
-                        password = container.settings.password,
-                        accessCode = container.settings.accessCode,
-                    )
-                } catch (t: Throwable) {
-                    // `signIn` already reports ordinary failures through `sessionState`;
-                    // this only exists so that anything it does *not* catch — an `Error`
-                    // from the crypto or TLS stack, say — cannot take the process down
-                    // on a launch the user never asked for anything unusual from.
-                    Log.w(TAG, "start-up sign-in failed", t)
-                } finally {
-                    // Whatever happened, stop covering the UI: a failure leaves the
-                    // login screen with the server's own message on it.
-                    _startupSettled.value = true
-                }
-            }
+            startWithSavedAccount()
         }
 
         // The screensaver album's name, resolved against the album list the moment the app can
@@ -638,8 +630,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * would only race it — but the user is no longer held on a loading screen they
      * cannot get out of with a remote.
      */
+    /**
+     * Back on the transition screen: stop trying to start by itself and let the user sign
+     * in by hand. Deliberately does not stop an attempt already in flight — that attempt is
+     * the NAS answering, and cutting it off would mean a user who pressed Back a second too
+     * early signs in twice.
+     */
     fun cancelAutoSignIn() {
-        _startupSettled.value = true
+        _startupAbandoned.value = true
+    }
+
+    /**
+     * Start the app with the account already on the device. Called once from `init` and
+     * again only by OK on a failed transition screen.
+     */
+    fun startWithSavedAccount() {
+        if (startupAttempt?.isActive == true) return
+        startupAttempt = viewModelScope.launch {
+            _startupError.value = null
+            val outcome = try {
+                container.sessions.signIn(
+                    address = container.settings.host,
+                    userName = container.settings.userName,
+                    password = container.settings.password,
+                    accessCode = container.settings.accessCode,
+                )
+            } catch (t: Throwable) {
+                // `signIn` already reports ordinary failures through `sessionState`; this
+                // only exists so that anything it does *not* catch — an `Error` from the
+                // crypto or TLS stack, say — cannot take the process down on a launch the
+                // user never asked for anything unusual from.
+                Log.w(TAG, "start-up sign-in failed", t)
+                Result.failure(t)
+            }
+            if (outcome.isFailure) {
+                val reported = (container.sessions.state.value as? SessionState.Failed)?.message
+                _startupError.value = reported ?: outcome.exceptionOrNull()?.message.orEmpty()
+                Log.i(TAG, "start-up sign-in failed: ${_startupError.value}")
+            }
+        }
+    }
+
+    /** OK on a failed transition screen: the same start, once more. */
+    fun retryStartupSignIn() {
+        startWithSavedAccount()
     }
 
     fun signIn(
@@ -654,6 +688,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signOut() {
+        // Signing out is the one moment the form *is* the right screen on a device that has
+        // an account, and it stays the right screen until the user signs in again.
+        _startupAbandoned.value = true
+        _startupError.value = null
         container.sessions.signOut()
         _stack.value = listOf(Screen.Home)
         _section.value = HomeSection.Timeline

@@ -26,7 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
@@ -54,7 +56,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun AppRoot(viewModel: MainViewModel = viewModel()) {
     val sessionState by viewModel.sessionState.collectAsStateWithLifecycle()
-    val settled by viewModel.startupSettled.collectAsStateWithLifecycle()
+    val abandoned by viewModel.startupAbandoned.collectAsStateWithLifecycle()
+    val startupError by viewModel.startupError.collectAsStateWithLifecycle()
     val recovering by viewModel.recoveringSession.collectAsStateWithLifecycle()
     // Read here for one reason: the first screen of the library is a network round-trip
     // away, and answering it with the *home screen* already drawn — rail, empty content,
@@ -71,20 +74,27 @@ fun AppRoot(viewModel: MainViewModel = viewModel()) {
             SignedInRoot(viewModel)
         }
 
-        // The account is on the device and the start-up sign-in has not settled. The form
-        // is not shown, not even for a frame — see `startupSettled`, which is the whole
-        // reason the on-screen keyboard stopped appearing over the library.
-        !settled -> SplashScreen(LoadingReason.SIGNING_IN) { viewModel.cancelAutoSignIn() }
-
         // A stale token is being replaced behind the user's back. The form is deliberately
-        // not shown here either: nobody signed out, and a screen that says "log in" over a
-        // working re-login is the app asking for something it is already doing. A re-login
-        // that really fails leaves `SessionState.Failed`, which falls through to the form
-        // below with the server's own reason on it.
+        // not shown here: nobody signed out, and a screen that says "log in" over a working
+        // re-login is the app asking for something it is already doing.
         recovering -> SplashScreen(LoadingReason.RECOVERING, onCancel = null)
 
-        // Nothing to sign in with, or the start-up sign-in has failed: this is the only
-        // route into the app that needs a keyboard, so it asks for one.
+        // An account is on the device and the app has not given up on it: the transition
+        // screen holds the window, whether the sign-in is still running or has failed and
+        // is waiting to be retried. The login form is *not* a state the app can drift into
+        // when a sign-in fails — it is a screen the user has to ask for with Back. That is
+        // the rule of this version: the form is the only place with text fields, focusing
+        // one is what puts a television's keyboard on screen, and the keyboard outlives the
+        // form that opened it.
+        viewModel.canSignInAutomatically && !abandoned -> SplashScreen(
+            reason = LoadingReason.SIGNING_IN,
+            error = startupError,
+            onRetry = viewModel::retryStartupSignIn,
+            onCancel = viewModel::cancelAutoSignIn,
+        )
+
+        // Nothing saved to sign in with, or the user asked for the form: this is the only
+        // route into the app that needs a keyboard, so here it is and here it belongs.
         else -> LoginScreen(viewModel, sessionState)
     }
 }
@@ -122,7 +132,10 @@ private enum class LoadingReason(val title: Int, val hint: Int, val slow: Int) {
 private fun SplashScreen(
     reason: LoadingReason,
     onCancel: (() -> Unit)?,
+    error: String? = null,
+    onRetry: (() -> Unit)? = null,
 ) {
+    val context = LocalContext.current
     var slow by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -130,8 +143,24 @@ private fun SplashScreen(
         slow = true
     }
 
+    // A keyboard left behind by an earlier launch — or by the launcher this app was opened
+    // from — is a window of its own and stays where it is until something closes it. The
+    // screen has no fields to focus, so nothing here asks for one; this only clears what
+    // was already there, which is cheap and covers the rest of the ways a keyboard shows up.
+    val windowToken = (context as? Activity)?.window?.decorView?.windowToken
+    LaunchedEffect(Unit) {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(windowToken, 0)
+    }
+
+    val failed = error != null
+    val unknownReason = stringResource(R.string.startup_failed_unknown)
+
+    // Back is the way to the form, and it is offered exactly when the automatic start has
+    // either failed or taken long enough to look stuck. During the first seconds a Back
+    // would be a user cancelling something that was about to work.
     if (onCancel != null) {
-        BackHandler(enabled = slow) { onCancel() }
+        BackHandler(enabled = failed || slow) { onCancel() }
     }
 
     Box(
@@ -144,7 +173,19 @@ private fun SplashScreen(
                         MaterialTheme.colorScheme.surface,
                     ),
                 ),
-            ),
+            )
+            // OK retries a failed start. Handled here rather than with a focusable button
+            // because there is nothing else on this screen to focus, and a television with
+            // no focus on screen is a television whose remote looks broken.
+            .onPreviewKeyEvent { event ->
+                val isOk = event.key == Key.DirectionCenter || event.key == Key.Enter
+                if (failed && isOk && onRetry != null) {
+                    if (event.type == KeyEventType.KeyDown) onRetry()
+                    true
+                } else {
+                    false
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -163,19 +204,40 @@ private fun SplashScreen(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(28.dp))
-            Spinner()
-            Spacer(Modifier.height(22.dp))
+            if (!failed) {
+                Spinner()
+                Spacer(Modifier.height(22.dp))
+            }
             Text(
-                text = stringResource(reason.title),
+                text = stringResource(if (failed) R.string.startup_failed else reason.title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(8.dp))
+            // The reason, in the server's or the network stack's own words: "login failed",
+            // "Failed to connect to /192.168.0.199:5667". A generic "出错了" would leave the
+            // one person who can fix this — the owner of the NAS — with nothing to act on.
             Text(
-                text = stringResource(if (slow) reason.slow else reason.hint),
+                text = when {
+                    failed -> error?.takeIf { it.isNotBlank() } ?: unknownReason
+                    slow -> stringResource(reason.slow)
+                    else -> stringResource(reason.hint)
+                },
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (failed) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
+            if (failed) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.startup_failed_actions),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

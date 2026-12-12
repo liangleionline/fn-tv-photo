@@ -14,6 +14,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -60,8 +64,20 @@ class SessionRepository(
      * loading screen a start-up sign-in gets rather than with a login form nobody asked
      * for. See `SessionRecovery` for why the re-login has to happen at all.
      */
-    private val _recovering = MutableStateFlow(false)
-    val recovering: StateFlow<Boolean> = _recovering.asStateFlow()
+    /**
+     * How many re-logins are in flight, not whether one is.
+     *
+     * A boolean looked right and was wrong: screens that load several lists at once fail
+     * together when a token expires, so one screen's 401 can land while another's re-login
+     * is still running. The first to finish then cleared the flag under the second, and for
+     * as long as that second one took the UI believed nobody was recovering — which is the
+     * gap that put a login form on screen, and a keyboard with it, in the middle of a
+     * recovery the user had not asked for.
+     */
+    private val recoveryDepth = MutableStateFlow(0)
+    val recovering: StateFlow<Boolean> = recoveryDepth
+        .map { it > 0 }
+        .stateIn(scope, SharingStarted.Eagerly, false)
 
     val current: FnSession? get() = (_state.value as? SessionState.SignedIn)?.session
     val token: String? get() = current?.token
@@ -353,12 +369,12 @@ class SessionRepository(
      */
     private suspend fun refreshSession(): FnSession? {
         val before = sessionGeneration
-        _recovering.value = true
+        recoveryDepth.update { it + 1 }
         return try {
             val refreshed = reSignIn().getOrElse { throw it }
             refreshed.takeIf { sessionGeneration != before }
         } finally {
-            _recovering.value = false
+            recoveryDepth.update { it - 1 }
         }
     }
 
