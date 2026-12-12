@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -23,11 +25,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -50,60 +54,73 @@ import kotlinx.coroutines.delay
 @Composable
 fun AppRoot(viewModel: MainViewModel = viewModel()) {
     val sessionState by viewModel.sessionState.collectAsStateWithLifecycle()
-    val restoring by viewModel.restoringSession.collectAsStateWithLifecycle()
+    val settled by viewModel.startupSettled.collectAsStateWithLifecycle()
     val recovering by viewModel.recoveringSession.collectAsStateWithLifecycle()
     // Read here for one reason: the first screen of the library is a network round-trip
-    // away, and until this version the app answered that second with the *home screen*
-    // already drawn — rail, empty content, 加载中 in the middle — so opening the app looked
-    // like a page halfway through building itself rather than like the app starting. It is
-    // now covered by the same loading screen the sign-in uses, which is a continuation of
-    // it rather than a different, half-finished page. Anything that is not still loading
-    // (a failure, an empty library) falls through to the real screen, error and all.
+    // away, and answering it with the *home screen* already drawn — rail, empty content,
+    // 加载中 in the middle — looked like a page caught halfway through building itself
+    // rather than like the app starting. The transition screen covers that second too, so
+    // what a remote presses 打开 on is one idea from logo to library instead of three
+    // half-built pages.
     val timeline by viewModel.timeline.collectAsStateWithLifecycle()
 
     when {
         sessionState is SessionState.SignedIn -> if (timeline is ContentState.Loading) {
-            RestoringSession(LoadingReason.OPENING, onCancel = null)
+            SplashScreen(LoadingReason.OPENING, onCancel = null)
         } else {
             SignedInRoot(viewModel)
         }
 
-        // Credentials are on the device and the app is signing in with them: hold the
-        // loading screen rather than drawing a login form that is about to be replaced.
-        restoring -> RestoringSession(LoadingReason.RESTORING) { viewModel.cancelAutoSignIn() }
+        // The account is on the device and the start-up sign-in has not settled. The form
+        // is not shown, not even for a frame — see `startupSettled`, which is the whole
+        // reason the on-screen keyboard stopped appearing over the library.
+        !settled -> SplashScreen(LoadingReason.SIGNING_IN) { viewModel.cancelAutoSignIn() }
 
         // A stale token is being replaced behind the user's back. The form is deliberately
-        // not shown here: nobody signed out, and a screen that says "log in" over a working
-        // re-login is the app asking for something it is already doing. A re-login that
-        // really fails leaves `SessionState.Failed`, which falls through to the form below
-        // with the server's own reason on it.
-        recovering -> RestoringSession(LoadingReason.RECOVERING, onCancel = null)
+        // not shown here either: nobody signed out, and a screen that says "log in" over a
+        // working re-login is the app asking for something it is already doing. A re-login
+        // that really fails leaves `SessionState.Failed`, which falls through to the form
+        // below with the server's own reason on it.
+        recovering -> SplashScreen(LoadingReason.RECOVERING, onCancel = null)
 
+        // Nothing to sign in with, or the start-up sign-in has failed: this is the only
+        // route into the app that needs a keyboard, so it asks for one.
         else -> LoginScreen(viewModel, sessionState)
     }
 }
 
-/** Which of the start-up-shaped waits the loading screen is covering. */
+/**
+ * What the transition screen is standing in for.
+ *
+ * [SIGNING_IN] and [OPENING] share a title on purpose: from the remote's side it is one
+ * wait — 正在准备您的相册 — and only the line under it changes as the app gets further
+ * (signing in, then reading the timeline). Two different titles would read as two
+ * different screens, which is exactly the flicker this replaced.
+ */
 private enum class LoadingReason(val title: Int, val hint: Int, val slow: Int) {
-    RESTORING(R.string.login_restoring, R.string.login_restoring_hint, R.string.login_restoring_slow),
+    SIGNING_IN(R.string.preparing_library, R.string.login_restoring_hint, R.string.login_restoring_slow),
     RECOVERING(R.string.login_recovering, R.string.login_recovering_hint, R.string.login_recovering_slow),
-    OPENING(R.string.opening_library, R.string.opening_library_hint, R.string.opening_library_slow),
+    OPENING(R.string.preparing_library, R.string.opening_library_hint, R.string.opening_library_slow),
 }
 
 /**
- * What the app shows while it signs in with the account it already has — at start-up, or
- * after a token went stale while the app was sitting there.
+ * The screen between pressing 打开 and the library: logo, name, and what the app is doing.
  *
- * It has to be able to take the screen forever if the NAS is off, so it says what it is
- * doing and, once that has gone on long enough to look stuck, offers the way out a remote
- * can actually press. The stale-token case has no way out to offer — the re-login is the
- * only route back to the library, and a Back that cancelled it would leave the app on a
- * login form with nothing to explain itself — so [onCancel] is null there and Back stays
- * with whatever the system does by default.
+ * It covers the start-up sign-in *and* the timeline fetch that follows it, so the user sees
+ * one deliberate transition rather than a login form flashing past and the home screen
+ * drawing itself in pieces. Everything on it is static except the status line, because a
+ * transition screen that rearranges itself is worse than no transition screen.
+ *
+ * It has to be able to take the screen forever if the NAS is off, so it says what it is doing
+ * and, once that has gone on long enough to look stuck, offers the way out a remote can
+ * actually press. The stale-token case has no way out to offer — the re-login is the only
+ * route back to the library, and a Back that cancelled it would leave the app on a login
+ * form with nothing to explain itself — so [onCancel] is null there and Back stays with
+ * whatever the system does by default.
  */
 @Composable
-private fun RestoringSession(
-    reason: LoadingReason = LoadingReason.RESTORING,
+private fun SplashScreen(
+    reason: LoadingReason,
     onCancel: (() -> Unit)?,
 ) {
     var slow by remember { mutableStateOf(false) }
@@ -120,18 +137,34 @@ private fun RestoringSession(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.background,
+                        MaterialTheme.colorScheme.surface,
+                    ),
+                ),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // The icon's own artwork, at the size a logo is read at from a sofa. Same file
+            // the launcher draws, so the thing on the tile is the thing that fills the
+            // screen for the next second.
+            Image(
+                painter = painterResource(R.drawable.app_icon_foreground),
+                contentDescription = null,
+                modifier = Modifier.size(LOGO_SIZE),
+            )
+            Spacer(Modifier.height(20.dp))
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface,
             )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(28.dp))
             Spinner()
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(22.dp))
             Text(
                 text = stringResource(reason.title),
                 style = MaterialTheme.typography.titleMedium,
@@ -149,6 +182,9 @@ private fun RestoringSession(
 
 /** How long a start-up sign-in may run before it is treated as possibly stuck. */
 private const val SLOW_SIGN_IN_MILLIS = 6_000L
+
+/** Big enough to be the thing you look at, small enough to leave room for the words. */
+private val LOGO_SIZE = 200.dp
 
 @Composable
 private fun SignedInRoot(viewModel: MainViewModel) {

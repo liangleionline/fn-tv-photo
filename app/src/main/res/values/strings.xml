@@ -16,10 +16,9 @@
     <string name="certificate_changed">服务器证书已更换（NAS 重装或证书续期都会如此）。确认无误后，再按一次登录即信任新证书</string>
     <string name="login_submit">登录</string>
     <string name="login_connecting">正在登录…</string>
-    <string name="login_restoring">正在登录…</string>
+    <string name="preparing_library">正在准备您的相册…</string>
     <string name="login_restoring_hint">正在用已保存的账号自动登录</string>
     <string name="login_restoring_slow">登录有点慢…按返回键可改用其他账号</string>
-    <string name="opening_library">正在打开相册…</string>
     <string name="opening_library_hint">正在读取时间线</string>
     <string name="opening_library_slow">相册有点大，还在读…</string>
     <!-- Shown when the token the app was using went stale — the NAS retired it while the

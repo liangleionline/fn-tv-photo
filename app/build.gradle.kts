@@ -11,7 +11,7 @@ plugins {
  * BuildConfig.VERSION_NAME) and the APK's file name, so bumping it here also renames
  * the artifact that gets published.
  */
-val appVersionName = "1.7.3"
+val appVersionName = "1.7.4"
 android {
     namespace = "com.tvphoto"
     compileSdk = 36
@@ -415,7 +415,17 @@ android {
         // the home screen with its rail drawn and 加载中 in the middle, which looked like a page
         // caught halfway. That second is now the same loading screen as the sign-in, and the
         // keyboard the sign-in form had opened is closed on the way in.
-        versionCode = 55
+        // 56 is 1.7.4, the build where the login form stops being part of starting the app. It
+        // used to be: the form composed for a frame while the saved account was signing in,
+        // grabbed focus on the address field, and asked the television for its on-screen
+        // keyboard — which then stayed over the library after the form itself was gone. The
+        // start-up switch now begins "not settled" whenever an account is on the device, so the
+        // form cannot be composed at all until a sign-in has actually failed or been cancelled;
+        // what fills that second instead is one full-screen transition — the icon artwork, the
+        // name, 正在准备您的相册 — carried straight through the timeline fetch into the home
+        // screen. No account on the device still goes to the form, because there it is the only
+        // way in and the keyboard is the point.
+        versionCode = 56
         versionName = appVersionName
 
         // How long the app may sit untouched before the 屏保相册 starts playing. The release

@@ -89,18 +89,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val sessionState: StateFlow<SessionState> = container.sessions.state
 
     /**
-     * True while the start-up sign-in with the credentials already on the device is
-     * still running.
+     * Whether there is an account on this device to sign in with at all.
      *
-     * The UI shows a loading screen for as long as it is, because the alternative is
-     * what the login form used to do: compose for a moment, grab focus, ask the system
-     * for the on-screen keyboard, and then be thrown away the instant the sign-in
-     * lands. On a TV that flash of a form nobody asked for is the whole complaint —
-     * and it is also a second, pointless screen for the app to build at the exact
-     * moment it is busiest.
+     * Read once, at construction: the answer decides whether the app's first screen is the
+     * transition screen or the login form, so it must not change under the UI halfway
+     * through. A sign-in from the form that saves an account does not need it — by then the
+     * form is on screen because it *had* to be.
      */
-    private val _restoringSession = MutableStateFlow(container.settings.hasSavedCredentials)
-    val restoringSession: StateFlow<Boolean> = _restoringSession.asStateFlow()
+    val canSignInAutomatically: Boolean = container.settings.hasSavedCredentials
+
+    /**
+     * False until the start-up sign-in has settled — succeeded, failed, or been cancelled.
+     *
+     * This is the switch that keeps the login form off the screen entirely, not merely
+     * briefly. The form is the only screen in the app with text fields, and (in this
+     * version) focusing one is what made the television throw up its on-screen keyboard:
+     * composing the form for a single frame while the sign-in was in flight was therefore
+     * enough to leave a keyboard over the library. With this false from the very first
+     * frame, there is no frame in which the form exists to be focused.
+     *
+     * Starts settled *when there is nothing to sign in with* — no saved account means the
+     * form is the right first screen, and the splash would only be a delay before it.
+     */
+    private val _startupSettled = MutableStateFlow(!container.settings.hasSavedCredentials)
+    val startupSettled: StateFlow<Boolean> = _startupSettled.asStateFlow()
 
     /**
      * True while a token that went stale is being replaced behind the user's back.
@@ -594,7 +606,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } finally {
                     // Whatever happened, stop covering the UI: a failure leaves the
                     // login screen with the server's own message on it.
-                    _restoringSession.value = false
+                    _startupSettled.value = true
                 }
             }
         }
@@ -627,7 +639,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * cannot get out of with a remote.
      */
     fun cancelAutoSignIn() {
-        _restoringSession.value = false
+        _startupSettled.value = true
     }
 
     fun signIn(
