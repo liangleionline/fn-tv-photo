@@ -59,16 +59,25 @@ fun AppRoot(viewModel: MainViewModel = viewModel()) {
     val abandoned by viewModel.startupAbandoned.collectAsStateWithLifecycle()
     val startupError by viewModel.startupError.collectAsStateWithLifecycle()
     val recovering by viewModel.recoveringSession.collectAsStateWithLifecycle()
-    // Read here for one reason: the first screen of the library is a network round-trip
-    // away, and answering it with the *home screen* already drawn — rail, empty content,
-    // 加载中 in the middle — looked like a page caught halfway through building itself
-    // rather than like the app starting. The transition screen covers that second too, so
-    // what a remote presses 打开 on is one idea from logo to library instead of three
-    // half-built pages.
-    val timeline by viewModel.timeline.collectAsStateWithLifecycle()
+    // The transition screen is not "whatever is loading right now": it is the app starting,
+    // once. `libraryReady` latches on the first library that arrives and stays, so a token
+    // that expires during start-up — which makes the app re-login and re-read everything —
+    // can no longer send the user from home back to the splash and out again. That round
+    // trip was visible on the television as a home screen flashing past in the middle.
+    val libraryReady by viewModel.libraryReady.collectAsStateWithLifecycle()
+
+    // Every app with a splash screen shows it for at least long enough to be read; below a
+    // couple of hundred milliseconds it is not a title, it is a flicker. This applies to the
+    // splash only — a device with no account goes to the form immediately, because waiting
+    // to show a login screen helps nobody.
+    var splashLongEnough by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(MIN_SPLASH_MILLIS)
+        splashLongEnough = true
+    }
 
     when {
-        sessionState is SessionState.SignedIn -> if (timeline is ContentState.Loading) {
+        sessionState is SessionState.SignedIn -> if (!libraryReady || !splashLongEnough) {
             SplashScreen(LoadingReason.OPENING, onCancel = null)
         } else {
             SignedInRoot(viewModel)
@@ -244,6 +253,15 @@ private fun SplashScreen(
 
 /** How long a start-up sign-in may run before it is treated as possibly stuck. */
 private const val SLOW_SIGN_IN_MILLIS = 6_000L
+
+/**
+ * The shortest a television ever sees the splash.
+ *
+ * A transition screen that comes and goes in three frames is worse than none: the eye
+ * catches a logo half-drawn and calls it a stutter. Everything that is already fast stays
+ * fast — this only sets a floor under the *screen*, not under the work.
+ */
+private const val MIN_SPLASH_MILLIS = 900L
 
 /** Big enough to be the thing you look at, small enough to leave room for the words. */
 private val LOGO_SIZE = 200.dp

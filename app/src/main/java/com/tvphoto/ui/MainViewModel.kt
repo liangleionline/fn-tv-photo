@@ -47,6 +47,7 @@ import com.tvphoto.domain.pruneRemovedItems
 import com.tvphoto.domain.timelineYears
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -559,18 +560,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val galleryRefreshing = mutableSetOf<String>()
     private var loadedToken: String? = null
 
+    /** Who the loaded content belongs to: the account and the server it was read from. */
+    private var loadedAccount: String? = null
+
+    /**
+     * True once the first library is actually on screen, and never false again.
+     *
+     * The transition screen is driven by this rather than by "the timeline is loading",
+     * because the timeline loads more than once: a token that expires mid-startup makes the
+     * app re-login and re-read everything, and a loading-driven screen followed that
+     * reload — the library appeared, went away, and came back, which on a television reads
+     * as the app flashing a home screen at you. A latch can only be crossed once.
+     */
+    private val _libraryReady = MutableStateFlow(false)
+    val libraryReady: StateFlow<Boolean> = _libraryReady.asStateFlow()
+
     init {
+        viewModelScope.launch {
+            combine(container.sessions.state, _timeline) { state, timeline -> state to timeline }
+                .collect { (state, timeline) ->
+                    if (state is SessionState.SignedIn &&
+                        (timeline is ContentState.Ready || timeline is ContentState.Failed)
+                    ) {
+                        _libraryReady.value = true
+                    }
+                }
+        }
+
         viewModelScope.launch {
             container.sessions.state.collect { state ->
                 when (state) {
-                    is SessionState.SignedIn -> if (state.session.token != loadedToken) {
-                        loadedToken = state.session.token
-                        resetContent()
-                        loadTimeline()
-                        loadStats()
+                    is SessionState.SignedIn -> {
+                        val session = state.session
+                        val account = session.userName + "@" + session.baseUrl
+                        val sameAccount = account == loadedAccount
+                        loadedAccount = account
+                        if (session.token == loadedToken && sameAccount) return@collect
+                        loadedToken = session.token
+                        // A silent re-login for the same account on the same NAS is not a
+                        // new library: the pictures on screen were read from that account a
+                        // moment ago and are still its pictures. Throwing them away to read
+                        // them again is how the first screen of the app used to be built
+                        // twice — home, splash, home — because a 401 during start-up always
+                        // ends in exactly that re-login.
+                        if (!sameAccount || _timeline.value !is ContentState.Ready) {
+                            resetContent()
+                            loadTimeline()
+                            loadStats()
+                            // The screensaver album is resolved against the album list, and
+                            // only a signed-in app can ask for it. Asked for here rather than
+                            // at construction: a request sent before the first sign-in lands
+                            // is a 401 by definition, and that 401 used to start a second
+                            // login racing the first one.
+                            loadAlbums()
+                        }
                     }
 
-                    SessionState.SignedOut -> loadedToken = null
+                    SessionState.SignedOut -> {
+                        loadedToken = null
+                        loadedAccount = null
+                    }
+
                     else -> Unit
                 }
             }
@@ -601,13 +651,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // `startupAbandoned` for why the form is not allowed to stand in for it.
         if (container.settings.hasSavedCredentials) {
             startWithSavedAccount()
-        }
-
-        // The screensaver album's name, resolved against the album list the moment the app can
-        // ask for one. It has to happen without anybody opening 相册, because the timer that
-        // opens the screensaver is armed whether or not that section has ever been visited.
-        if (container.settings.hasSavedCredentials) {
-            loadAlbums()
         }
 
         // Ask the release page what the newest build is, once, as soon as the app is up.

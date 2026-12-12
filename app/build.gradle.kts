@@ -11,7 +11,7 @@ plugins {
  * BuildConfig.VERSION_NAME) and the APK's file name, so bumping it here also renames
  * the artifact that gets published.
  */
-val appVersionName = "1.7.5"
+val appVersionName = "1.7.6"
 android {
     namespace = "com.tvphoto"
     compileSdk = 36
@@ -435,7 +435,18 @@ android {
         // fallback at all. A device with an account keeps the transition screen whether the
         // sign-in is running, silent, or failed; failing says why and waits for OK; Back is the
         // only way to the form, and signing out is the other. versionCode 57.
-        versionCode = 57
+        // 58 is 1.7.6, which is 1.7.5 with the home screen that kept flashing past fixed at the
+        // root. Two things were true at once: the transition screen was driven by "the timeline
+        // is loading", which is a state the app returns to every time it reloads; and the app
+        // reloaded right after starting, because the screensaver album was fetched at
+        // construction — before the first sign-in had a token — so that request was a 401, and
+        // a 401 starts a silent re-login, and a re-login for the same account threw away the
+        // library that had just arrived and read it again. On the television that read as
+        // splash, home, splash, home. So: the screen is a latch that opens once and never
+        // closes, the album list is asked for only once there is a session to ask with, and a
+        // re-login for the same account on the same NAS is no longer treated as a new library.
+        // versionCode 58.
+        versionCode = 58
         versionName = appVersionName
 
         // How long the app may sit untouched before the 屏保相册 starts playing. The release
