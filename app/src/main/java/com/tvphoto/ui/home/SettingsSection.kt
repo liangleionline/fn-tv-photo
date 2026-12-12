@@ -62,6 +62,7 @@ import com.tvphoto.data.review.ReviewStatus
 import com.tvphoto.ui.ContentState
 import com.tvphoto.ui.HomeSection
 import com.tvphoto.ui.MainViewModel
+import com.tvphoto.ui.REVIEW_UI_ENABLED
 import com.tvphoto.ui.PositionKeys
 import com.tvphoto.ui.UpdateState
 import com.tvphoto.ui.components.ActionRow
@@ -105,7 +106,7 @@ fun SettingsSection(viewModel: MainViewModel) {
     // the user had been in; the position memory now holds it for the session, next to the
     // list positions that exist for the same reason.
     var pane by remember {
-        mutableStateOf(SettingsPane.entries.getOrElse(viewModel.savedIndex(PositionKeys.SETTINGS_PANE)) { SettingsPane.VERSION })
+        mutableStateOf(SETTINGS_PANES.getOrElse(viewModel.savedIndex(PositionKeys.SETTINGS_PANE)) { SettingsPane.VERSION })
     }
     LaunchedEffect(pane) { viewModel.saveIndex(PositionKeys.SETTINGS_PANE, pane.ordinal) }
 
@@ -113,7 +114,8 @@ fun SettingsSection(viewModel: MainViewModel) {
     // composed — which is exactly how the review status row used to sit at 关 with no
     // explanation on a 1080p screen — so this one is out here.
     LaunchedEffect(pane) {
-        if (pane == SettingsPane.REVIEW) viewModel.refreshReviewStatus()
+        // 图评的入口关着，这一页进不去，也就不再有人读那个状态。
+        if (REVIEW_UI_ENABLED && pane == SettingsPane.REVIEW) viewModel.refreshReviewStatus()
     }
 
     // Whether the cursor is in the pane on the right rather than on the list on the left.
@@ -227,6 +229,8 @@ fun SettingsSection(viewModel: MainViewModel) {
                     SettingsPane.VERSION -> VersionPane(viewModel, paneTop)
                     SettingsPane.GENERAL -> GeneralPane(viewModel, paneTop)
                     SettingsPane.SLIDESHOW -> SlideshowPane(viewModel, paneTop)
+                    // 图评设置：入口关着的时候这一页不可达（见 [SETTINGS_PANES]），
+                    // 页面本身原样留着，`REVIEW_UI_ENABLED` 一开就回来。
                     SettingsPane.REVIEW -> ReviewPane(viewModel, paneTop)
                 }
             }
@@ -243,6 +247,17 @@ private enum class SettingsPane(val label: Int) {
     SLIDESHOW(R.string.settings_pane_slideshow),
     REVIEW(R.string.settings_pane_review),
 }
+
+/**
+ * The panes the sub-menu actually lists.
+ *
+ * 图评设置 is dropped while [REVIEW_UI_ENABLED] is off: the pane and every row in it stay
+ * where they are, so turning the feature back on is one constant and not a rewrite. The
+ * filter is also what keeps the cursor out of it — the menu is drawn from this list, so
+ * there is no entry to land on rather than an entry that opens something dead.
+ */
+private val SETTINGS_PANES: List<SettingsPane> =
+    SettingsPane.entries.filter { it != SettingsPane.REVIEW || REVIEW_UI_ENABLED }
 
 /**
  * The left-hand sub-menu.
@@ -277,7 +292,7 @@ private fun SettingsMenu(
 
         Spacer(Modifier.height(12.dp))
 
-        SettingsPane.entries.forEach { entry ->
+        SETTINGS_PANES.forEach { entry ->
             MenuEntry(
                 label = stringResource(entry.label),
                 selected = entry == current,

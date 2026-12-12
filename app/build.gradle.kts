@@ -11,7 +11,7 @@ plugins {
  * BuildConfig.VERSION_NAME) and the APK's file name, so bumping it here also renames
  * the artifact that gets published.
  */
-val appVersionName = "1.6.0"
+val appVersionName = "1.6.1"
 android {
     namespace = "com.tvphoto"
     compileSdk = 36
@@ -386,7 +386,12 @@ android {
         // 1.6.0 is three changes rather than a rebase: HTTP as well as HTTPS on the login
         // screen, a remembered login that can be deleted (hold OK), and an update check
         // that reads this fork's own releases instead of the upstream author's.
-        versionCode = 50
+        //
+        // 51 is 1.6.1, which turns 图评 off at the entries - the button, the switch, the
+        // code, the danmaku and the Settings pane - without deleting any of it. Nothing
+        // about the protocol changed, so the number moves only because the installer will
+        // not lay a build over one with the same versionCode.
+        versionCode = 51
         versionName = appVersionName
 
         // How long the app may sit untouched before the 屏保相册 starts playing. The release

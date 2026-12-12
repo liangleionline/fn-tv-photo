@@ -1230,6 +1230,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         screenSaver: Boolean = false,
         slideshow: Boolean = false,
     ): ReviewDecision {
+        // 图评的入口关着（见 [REVIEW_UI_ENABLED]）：这里回答 HIDDEN 是那个开关真正的意思 ——
+        // 不只是按钮不画，而是前台连"这张照片服务器认不认识"都不去问，幻灯片也不会自己上传。
+        // 以前在设置里开过图评的机器同样如此，所以关掉之后不会有人还在替它发请求。
+        if (!REVIEW_UI_ENABLED) return ReviewDecision.HIDDEN
+
         val review = container.reviewSettings
         return reviewDecision(
             isVideo = isVideo,

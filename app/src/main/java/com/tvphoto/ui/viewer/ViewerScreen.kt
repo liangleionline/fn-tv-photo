@@ -90,6 +90,7 @@ import com.tvphoto.domain.walkPagingPointer
 import com.tvphoto.ui.MainViewModel
 import com.tvphoto.ui.Screen
 import com.tvphoto.ui.SlideshowDelta
+import com.tvphoto.ui.REVIEW_UI_ENABLED
 import com.tvphoto.ui.components.PrefetchAhead
 import com.tvphoto.ui.components.Spinner
 import com.tvphoto.ui.components.StatusMessage
@@ -405,7 +406,9 @@ fun ViewerScreen(
      * apart between the button and the switch. Settings is where the address is typed, so
      * Settings is where both controls come back from.
      */
-    val reviewControlsVisible = viewModel.reviewDecisionFor(
+    // 图评的入口总开关（[REVIEW_UI_ENABLED]）关着的时候，这里和下面 [canScan] 一起把
+    // 「扫码评论」和幻灯片条上的「图评」开关都收掉 —— 两个入口由同一个判断管，不会只剩半个。
+    val reviewControlsVisible = REVIEW_UI_ENABLED && viewModel.reviewDecisionFor(
         isVideo = false,
         screenSaver = false,
         slideshow = false,
@@ -414,7 +417,10 @@ fun ViewerScreen(
     // press that opens 图评, and a screensaver has no buttons at all — so the request would be
     // a call to somebody's server, in the middle of the night, for a screen that draws none
     // of it.
-    LaunchedEffect(Unit) { if (!screenSaver) viewModel.refreshReviewStatus() }
+    LaunchedEffect(Unit) {
+        // 入口关着就没有人读这个状态，也就不该为它问一次服务器。
+        if (REVIEW_UI_ENABLED && !screenSaver) viewModel.refreshReviewStatus()
+    }
 
     // Where the D-pad is in the corner. None of them while the band is closed or the
     // slideshow's row has the D-pad.
@@ -422,7 +428,7 @@ fun ViewerScreen(
     // `available` rather than the original behaviour of only 原图: with three buttons, a
     // narrow "canLoadOriginal" test left 图评 unreachable whenever an original was on
     // screen, which is most of the time in the mode that shows the code.
-    val canScan = !current.isVideo
+    val canScan = REVIEW_UI_ENABLED && !current.isVideo
     val available = cornerButtons(canLoadOriginal, canScan, reviewDisabled)
     val onScanButton = showInfo && !slideshowRowOpen && canScan && !reviewDisabled &&
         mainFocus == MAIN_SCAN
@@ -1501,7 +1507,9 @@ fun ViewerScreen(
         // focusable. When 图评 is off, the server is unreachable, or the 图评 button has
         // switched the layer off, this draws nothing at all — a missing layer is the
         // intended failure mode (§9.3).
-        if (reviewReady != null && !current.isVideo && danmakuDrawn(danmakuLevel)) {
+        if (REVIEW_UI_ENABLED && reviewReady != null && !current.isVideo &&
+            danmakuDrawn(danmakuLevel)
+        ) {
             DanmakuOverlay(
                 comments = reviewReady.comments,
                 level = danmakuLevel,
@@ -1520,7 +1528,7 @@ fun ViewerScreen(
         // they want it at all. Never in a screensaver: the code is addressed to somebody
         // standing in front of the television with a phone in their hand, and a screensaver
         // is on precisely because nobody is in the room.
-        if (reviewReady != null && !current.isVideo && !showInfo && !screenSaver) {
+        if (REVIEW_UI_ENABLED && reviewReady != null && !current.isVideo && !showInfo && !screenSaver) {
             ReviewQrCode(
                 pngFile = reviewReady.qrFile,
                 label = stringResource(R.string.viewer_qr_hint),
