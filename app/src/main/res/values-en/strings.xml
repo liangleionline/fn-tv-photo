@@ -270,4 +270,8 @@
     <string name="login_forget_body">%1$s · %2$s\nThe television stops filling this account in. The account and its photos on the NAS are untouched.</string>
     <string name="login_forget_confirm">Delete</string>
     <string name="login_forget_cancel">Cancel</string>
+
+    <!-- Zooming in, and the end of the library when paging across months. -->
+    <string name="viewer_zoom_hint">Zoomed in · arrows to move · double-press or Back to restore</string>
+    <string name="viewer_no_more_months">This is the oldest photo in the library</string>
 </resources>

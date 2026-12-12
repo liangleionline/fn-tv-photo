@@ -55,3 +55,6 @@ dist/
 # Mock review server
 tools/mock-review/node_modules/
 
+
+# 发版时临时写的 Release 说明，属于发布动作而不是代码
+.release-notes.md

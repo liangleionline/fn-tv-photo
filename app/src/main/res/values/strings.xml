@@ -273,4 +273,8 @@
     <string name="login_forget_body">%1$s · %2$s\n删除后这台电视不再自动填充这个账号，NAS 上的账号与照片不受影响。</string>
     <string name="login_forget_confirm">删除</string>
     <string name="login_forget_cancel">取消</string>
+
+    <!-- 放大看细节，和跨月翻页走到头时的那句话。 -->
+    <string name="viewer_zoom_hint">已放大 · 方向键移动 · 双击或返回还原</string>
+    <string name="viewer_no_more_months">这是库里最早的一张了</string>
 </resources>

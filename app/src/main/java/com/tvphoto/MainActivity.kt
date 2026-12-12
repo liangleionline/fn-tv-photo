@@ -18,7 +18,6 @@ import androidx.tv.material3.MaterialTheme
 import com.tvphoto.ui.AppRoot
 import com.tvphoto.ui.MainViewModel
 import com.tvphoto.ui.theme.TvPhotoTheme
-import com.tvphoto.ui.theme.windowBackgroundArgb
 
 class MainActivity : ComponentActivity() {
 
@@ -30,10 +29,13 @@ class MainActivity : ComponentActivity() {
         // A photo viewer on a TV should never dim or sleep mid-slideshow.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        // The window is filled before Compose has drawn anything, and the theme in
-        // `themes.xml` can only name one static colour. Without this the light theme
-        // flashes black on every launch, which on a TV reads as a restart.
-        window.setBackgroundDrawable(ColorDrawable(windowBackgroundArgb(container.settings.themeMode)))
+        // 窗口底色固定纯黑，不再跟着主题走。
+        //
+        // 这块颜色只在 Compose 画出第一帧之前、以及全屏浏览的边缘露出来。跟主题走的时候，
+        // 浅色主题下它是 #F5F7FA —— 铺在黑照片旁边就是一圈发灰的边，电视上看着像"背景不是
+        // 黑的、是照片的颜色透出来的"。黑是这一屏唯一说得通的底色：照片是主体，其余都是它
+        // 的边。
+        window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.BLACK))
 
         setContent {
             // The activity's view model, which is the same instance AppRoot composes

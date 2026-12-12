@@ -37,13 +37,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -84,6 +89,8 @@ import com.tvphoto.ui.music.MusicRow
 import com.tvphoto.ui.music.firstTickedRow
 import com.tvphoto.ui.music.musicRows
 import com.tvphoto.ui.music.nextSelectableRow
+import com.tvphoto.domain.MediaItem
+import com.tvphoto.domain.TimelineMonth
 import com.tvphoto.domain.needsNextPage
 import com.tvphoto.domain.nextSlideshowItem
 import com.tvphoto.domain.walkPagingPointer
@@ -97,7 +104,9 @@ import com.tvphoto.ui.components.StatusMessage
 import com.tvphoto.ui.components.formatTakenAt
 import com.tvphoto.ui.components.mediaSubtitle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
@@ -124,7 +133,26 @@ fun ViewerScreen(
     screenSaver: Boolean = false,
 ) {
     val gallery by viewModel.gallery.collectAsStateWithLifecycle()
-    val items = gallery.items.valueOrNull.orEmpty()
+    val galleryItems = gallery.items.valueOrNull.orEmpty()
+
+    // 全屏浏览是从哪一个月进来的。只有「月」这一级有下一个月：相册、人物、文件夹都没有
+    // 时间线上的邻居，所以它们的浏览行为一个字都不变。
+    val stack by viewModel.stack.collectAsStateWithLifecycle()
+    val monthUnderViewer =
+        (stack.lastOrNull { it is Screen.MonthPhotos } as? Screen.MonthPhotos)?.month
+
+    // 翻到本月最后一张之后要接上来的那些月份，以及已经接到了哪一个月。
+    //
+    // 和图库那份列表分开存，是因为那份列表同时是**网格**的数据：往里加别的月的照片，
+    // 退出全屏的月网格就会多出一堆不属于这个月的格子。接在尾部的那一段只有这里看得见。
+    var chainedMonth by remember(monthUnderViewer?.id) { mutableStateOf(monthUnderViewer) }
+    var chainedItems by remember(monthUnderViewer?.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var chaining by remember(monthUnderViewer?.id) { mutableStateOf(false) }
+    var stepAfterChain by remember(monthUnderViewer?.id) { mutableIntStateOf(0) }
+
+    val items = remember(galleryItems, chainedItems) {
+        if (chainedItems.isEmpty()) galleryItems else galleryItems + chainedItems
+    }
     val slideshowSeconds by viewModel.slideshowSeconds.collectAsStateWithLifecycle()
     val slideshowShuffled by viewModel.slideshowShuffled.collectAsStateWithLifecycle()
     val previewOriginal by viewModel.previewOriginal.collectAsStateWithLifecycle()
@@ -312,12 +340,55 @@ fun ViewerScreen(
         noticeSeq++
     }
 
+    // 两句只在按键里说的话，提前在这里解析：它们用在一串局部函数里，而那些函数写在
+    // 信息条那一段之前。
+    val zoomHintLabel = stringResource(R.string.viewer_zoom_hint)
+    val noMoreMonthsLabel = stringResource(R.string.viewer_no_more_months)
+
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
     val currentId = layerIds[frontLayer] ?: items.first().id
     val currentIndex = indexById[currentId] ?: positionHint.coerceIn(0, items.lastIndex)
     val current = items.getOrNull(currentIndex) ?: items.first()
+
+    // ------------------------------------------------------------ 放大看细节
+    //
+    // 双击 OK 放大，方向键在放大的照片上平移，返回键退出。放大只属于照片：视频有自己的
+    // 播放器，把一张正在播的片子放大没有意义，所以视频上双击什么也不做。
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var panX by remember { mutableFloatStateOf(0f) }
+    var panY by remember { mutableFloatStateOf(0f) }
+    var viewportW by remember { mutableIntStateOf(0) }
+    var viewportH by remember { mutableIntStateOf(0) }
+
+    // 单击要等一手：同一个键按第二下就是"放大"，所以第一下的意思得等到窗口关上才知道。
+    // 只在信息条收起时成立 —— 信息条开着的时候 OK 是在按控件，那里没有双击。
+    var lastCenterAt by remember { mutableLongStateOf(0L) }
+    var pendingSingleKey by remember { mutableStateOf<Job?>(null) }
+    val keyScope = rememberCoroutineScope()
+
+    // 换一张照片就回到原尺寸：放大是属于某一张照片的状态，不是这个屏幕的。
+    LaunchedEffect(currentId) {
+        zoom = 1f
+        panX = 0f
+        panY = 0f
+    }
+
+    fun zoomBy(delta: Float) {
+        zoom = (zoom * delta).coerceIn(1f, MAX_ZOOM)
+        val maxX = viewportW * (zoom - 1f) / 2f
+        val maxY = viewportH * (zoom - 1f) / 2f
+        panX = panX.coerceIn(-maxX, maxX)
+        panY = panY.coerceIn(-maxY, maxY)
+    }
+
+    // 返回键在放大时先退出放大。装在更里层，所以它压得住 AppRoot 那个"再按一次退出"。
+    BackHandler(enabled = zoom > 1f) {
+        zoom = 1f
+        panX = 0f
+        panY = 0f
+    }
 
     /**
      * The list the viewer holds is only what the grid had loaded — one page of sixty, and
@@ -528,9 +599,42 @@ fun ViewerScreen(
      * pointer is walking, which queued step was the show's rather than the user's, and
      * the show's interval when a step is given up rather than taken.
      */
+    /**
+     * 把时间线上的下一个月接到列表尾部。
+     *
+     * `chaining` 挡住按住不放时的重复请求，`chainedMonth` 记住已经接到哪一个月，所以连按
+     * 三次右是"再往后一个月"，不是同一个月接三遍。照片读回来是空的 —— 那个月确实没照片
+     * —— 也把 `chainedMonth` 推过去，于是再按一次会接着往更早的月份走，而不是卡在这里。
+     */
+    fun chainNextMonth() {
+        if (chaining) return
+        val base = chainedMonth ?: return
+        val next = viewModel.nextMonthAfter(base)
+        if (next == null) {
+            notify(noMoreMonthsLabel)
+            return
+        }
+        chaining = true
+        stepAfterChain = 1
+        keyScope.launch {
+            val photos = viewModel.photosOfMonth(next)
+            chainedMonth = next
+            if (photos.isNotEmpty()) chainedItems = chainedItems + photos
+            chaining = false
+        }
+    }
+
     fun queueStep(delta: Int) {
         val next = walkPagingPointer(items, currentId, pending, pendingRight, delta)
-        if (next === pending) return
+        if (next === pending) {
+            // 走到头了。往右还该有下一张的时候，那张在**下一个月**里：先把那个月接到尾上，
+            // 到了再补这一步（见下面的 LaunchedEffect）。
+            val at = pending.lastOrNull() ?: currentId
+            if (delta > 0 && monthUnderViewer != null && at == items.lastOrNull()?.id) {
+                chainNextMonth()
+            }
+            return
+        }
         if (pending.isEmpty()) {
             pendingRight = delta > 0
         } else if (next.size < pending.size) {
@@ -540,6 +644,16 @@ fun ViewerScreen(
         }
         pending = next
         resumeSlideshowIfIdle()
+    }
+
+    // 接上来的那一段落进列表之后，把刚才那一步补上：按一次右就该走一张，不能因为跨月要等
+    // 一次请求就变成"按了没反应"。
+    LaunchedEffect(items.size, stepAfterChain) {
+        if (stepAfterChain != 0 && !chaining) {
+            val step = stepAfterChain
+            stepAfterChain = 0
+            queueStep(step)
+        }
     }
 
     /**
@@ -1143,6 +1257,39 @@ fun ViewerScreen(
         }
     }
 
+    /**
+     * OK with the info hidden: 单击是播放/暂停，双击是放大。
+     *
+     * 一件事要等到双击窗口关上才能确定 —— 第一下可能是"暂停"，也可能是"放大的前一半"，
+     * 所以单击的动作延后 [DOUBLE_PRESS_MILLIS] 再执行，第二下进来就把它取消。这个延迟只
+     * 发生在信息条收起时：信息条开着的时候 OK 是在按控件，那里没有双击，也没有延迟。
+     */
+    fun pressCenter() {
+        val now = System.currentTimeMillis()
+        if (now - lastCenterAt <= DOUBLE_PRESS_MILLIS) {
+            lastCenterAt = 0L
+            pendingSingleKey?.cancel()
+            pendingSingleKey = null
+            if (zoom > 1f) {
+                zoom = 1f
+                panX = 0f
+                panY = 0f
+            } else if (!current.isVideo) {
+                zoomBy(ZOOM_STEP)
+                notify(zoomHintLabel)
+            }
+        } else {
+            lastCenterAt = now
+            pendingSingleKey?.cancel()
+            // 放大着的时候单击不做事：人在看细节，按一下 OK 不该顺手把幻灯片停了。
+            if (zoom > 1f) return
+            pendingSingleKey = keyScope.launch {
+                delay(DOUBLE_PRESS_MILLIS)
+                togglePlayback()
+            }
+        }
+    }
+
     fun closeSettings() {
         slideshowRowOpen = false
         musicListOpen = false
@@ -1322,6 +1469,38 @@ fun ViewerScreen(
                 //
                 // While a row or the list is up, up/down walk it and left/right change the
                 // value under the cursor, so nothing moves underneath.
+                // 放大着的时候方向键是"在照片上挪"，不是翻页、也不是把信息条叫出来。
+                // 先在这里拦掉，下面那一整套导航就不用知道还有放大这回事。
+                if (zoom > 1f) {
+                    val maxX = viewportW * (zoom - 1f) / 2f
+                    val maxY = viewportH * (zoom - 1f) / 2f
+                    val stepX = viewportW / 8f
+                    val stepY = viewportH / 8f
+                    when (event.key) {
+                        Key.DirectionLeft -> {
+                            panX = (panX + stepX).coerceIn(-maxX, maxX)
+                            return@onPreviewKeyEvent true
+                        }
+
+                        Key.DirectionRight -> {
+                            panX = (panX - stepX).coerceIn(-maxX, maxX)
+                            return@onPreviewKeyEvent true
+                        }
+
+                        Key.DirectionUp -> {
+                            panY = (panY + stepY).coerceIn(-maxY, maxY)
+                            return@onPreviewKeyEvent true
+                        }
+
+                        Key.DirectionDown -> {
+                            panY = (panY - stepY).coerceIn(-maxY, maxY)
+                            return@onPreviewKeyEvent true
+                        }
+
+                        else -> Unit
+                    }
+                }
+
                 val inMusicList = showInfo && slideshowRowOpen && musicListOpen
                 val inSlideSettings = showInfo && slideshowRowOpen && !inMusicList
 
@@ -1420,9 +1599,9 @@ fun ViewerScreen(
 
                     Key.DirectionCenter, Key.Enter, Key.Spacebar, Key.MediaPlayPause -> {
                         when {
-                            // With the info hidden, OK stays the direct play/pause
-                            // shortcut it has always been.
-                            !showInfo -> togglePlayback()
+                            // With the info hidden, OK is the play/pause shortcut it has
+                            // always been — and, pressed twice, the way into 放大.
+                            !showInfo -> pressCenter()
 
                             inMusicList -> activateMusicRow(musicCursor)
 
@@ -1451,19 +1630,38 @@ fun ViewerScreen(
         // see the effect above — so that one place decides what is on screen, and a
         // result that arrives for a request the layer has since been moved off cannot
         // move anything by itself.
-        for (layer in 0..1) {
-            PhotoLayer(
-                url = layerUrls[layer],
-                visible = layer == frontLayer,
-                onReady = { url ->
-                    loadedUrls = loadedUrls.toMutableList().also { it[layer] = url }
-                    failedUrls = failedUrls - url
+        // 两层照片一起被缩放和平移：放大的是"照片"这整件东西，不是其中一层，所以换页时
+        // 新的一张也落在同样的位置和倍率上，而不是从原尺寸跳一下。
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .onSizeChanged {
+                    viewportW = it.width
+                    viewportH = it.height
+                }
+                .clipToBounds()
+                .graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = panX
+                    translationY = panY
                 },
-                onFailed = { url ->
-                    loadedUrls = loadedUrls.toMutableList().also { it[layer] = null }
-                    failedUrls = failedUrls + url
-                },
-            )
+        ) {
+            for (layer in 0..1) {
+                PhotoLayer(
+                    url = layerUrls[layer],
+                    visible = layer == frontLayer,
+                    onReady = { url ->
+                        loadedUrls = loadedUrls.toMutableList().also { it[layer] = url }
+                        failedUrls = failedUrls - url
+                    },
+                    onFailed = { url ->
+                        loadedUrls = loadedUrls.toMutableList().also { it[layer] = null }
+                        failedUrls = failedUrls + url
+                    },
+                )
+            }
         }
 
         if (current.isVideo) {
@@ -1707,6 +1905,13 @@ private const val PROBE_AHEAD = 8
  * which is before any layout has run.
  */
 private const val REVIEW_SCREEN_WIDTH_PX = 1920f
+
+/** 双击放大到多少：2 倍看得清细节，又不至于一屏只剩一个像素点。 */
+private const val MAX_ZOOM = 2.5f
+private const val ZOOM_STEP = 2f
+
+/** 两下 OK 落在这么久之内算双击；也是单击要等的那一手。 */
+private const val DOUBLE_PRESS_MILLIS = 320L
 
 /**
  * How tall the track list may grow before it scrolls.

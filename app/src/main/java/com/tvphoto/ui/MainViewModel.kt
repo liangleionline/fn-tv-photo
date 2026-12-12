@@ -1021,6 +1021,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * decides there is nothing to play, and the only symptom is a television that never starts
      * playing. It was found by logging `page=0 firstPhoto=-1` on a device, not by reading this.
      */
+    // ------------------------------------------------- 跨月的上一张、下一张
+    //
+    // 时间线的顺序就是屏幕上的顺序：年份新的在前，一年里的月份也是新的在前。所以"往右翻
+    // 到最后一张再往右"要去的是时间线上这个月*后面*的那一个，也就是更早的一个月。
+
+    /** 时间线里的月份，按它自己的顺序铺平（新的在前，旧的在后）。 */
+    fun monthOrder(): List<TimelineMonth> =
+        _timeline.value.valueOrNull.orEmpty().flatMap { it.months }
+
+    /** [month] 在时间线上的下一个月 —— 更早的那一个；它已经是最后一个月时返回 null。 */
+    fun nextMonthAfter(month: TimelineMonth): TimelineMonth? {
+        val all = monthOrder()
+        val at = all.indexOfFirst { it.id == month.id }
+        return if (at >= 0) all.getOrNull(at + 1) else null
+    }
+
+    /**
+     * 一整个月的照片，给全屏浏览跨月接着看用。
+     *
+     * 图库那边一次只取一页（60 张），因为网格是滚出来的，滚到底再要下一页；跨月没有这个
+     * 落点，照片是一张一张翻过去的，所以这里按月把几页读完再交出去，翻页时不用再等。
+     * 读不完就停在 [CROSS_MONTH_PAGES] 页上：一个月几百张是常态，上千张是病态数据，与其
+     * 无限读下去，不如停在一个说清楚的边界。
+     */
+    suspend fun photosOfMonth(month: TimelineMonth): List<MediaItem> {
+        val out = ArrayList<MediaItem>()
+        var offset = 0
+        repeat(CROSS_MONTH_PAGES) {
+            val page = runCatching {
+                container.photos.photosInMonth(month, CROSS_MONTH_PAGE_SIZE, offset)
+            }.getOrNull() ?: return out
+            out += page.items
+            if (!page.hasMore || page.items.isEmpty()) return out
+            offset += page.items.size
+        }
+        return out
+    }
+
     private suspend fun loadPage(screen: Screen, offset: Int, limit: Int): MediaPage = when (screen) {
         is Screen.MonthPhotos -> container.photos.photosInMonth(screen.month, limit, offset)
         is Screen.AlbumPhotos -> container.photos.albumPhotos(screen.album.id, limit, offset)
@@ -1670,6 +1708,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val PAGE_SIZE = 60
+
+        /** 跨月时一次要多少张：够大，免得一个月要问好几次。 */
+        const val CROSS_MONTH_PAGE_SIZE = 200
+
+        /** 跨月时最多读几页就停：两百张一页，六页已经是一个月里的极端数量。 */
+        const val CROSS_MONTH_PAGES = 6
 
         /** Sentinel for "this screen has no recorded position yet". */
         const val NO_POSITION = -1

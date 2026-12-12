@@ -61,6 +61,7 @@ import com.tvphoto.data.review.ReviewMode
 import com.tvphoto.data.review.ReviewStatus
 import com.tvphoto.ui.ContentState
 import com.tvphoto.ui.HomeSection
+import androidx.activity.compose.BackHandler
 import com.tvphoto.ui.MainViewModel
 import com.tvphoto.ui.REVIEW_UI_ENABLED
 import com.tvphoto.ui.PositionKeys
@@ -189,15 +190,22 @@ fun SettingsSection(viewModel: MainViewModel) {
                 true
             }
 
-            // Back is deliberately *not* handled here. `AppRoot` owns that key and it does not
-            // ask where the focus is: this section lives on the home screen, so one press from
-            // a setting row puts 再按一次返回键退出 on screen instead of stepping up to the
-            // list. Handling it here did move the cursor — and the hint appeared anyway,
-            // because a consumed key event does not stop the root's `BackHandler`. Two
-            // behaviours on one key is worse than the one that is already there.
+            // Back is not handled in this hook. `onPreviewKeyEvent` cannot stop the root's
+            // `BackHandler` — a consumed key event is a different mechanism — so Back is
+            // answered by the `BackHandler` just below, which *does* get to go first.
 
             else -> false
         }
+    }
+
+    // 返回键：右侧的内容退回左侧的分类，不是一步退回桌面/退出。
+    //
+    // 装在这一层，是因为 `BackHandler` 是按"最里层先接"的顺序分发的：这里 enabled，就轮不到
+    // AppRoot 那个"再按一次退出"。退到分类之后，这一层就不管了，接下来由 HomeScreen 把光标
+    // 送回菜单第一项，最后由 AppRoot 谈退出。
+    BackHandler(enabled = inPane) {
+        inPane = false
+        runCatching { currentEntry.requestFocus() }
     }
 
     Row(

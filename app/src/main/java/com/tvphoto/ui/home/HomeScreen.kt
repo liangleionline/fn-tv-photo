@@ -1,5 +1,6 @@
 package com.tvphoto.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,20 +11,29 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import kotlinx.coroutines.launch
 import com.tvphoto.R
 import com.tvphoto.data.SessionState
 import com.tvphoto.data.displayHost
@@ -54,6 +65,17 @@ fun HomeScreen(viewModel: MainViewModel) {
     // model, so the dot is there for somebody who never opens that page.
     val settingsBadge = update is UpdateState.Available
 
+    // 返回键：从任何一个内容页回到最上一级菜单的第一个选项，而不是一步退到"再按一次退出"。
+    //
+    // 这一层之上还有两处更里层的返回（设置页从右侧内容退回左侧分类、全屏浏览退出放大），
+    // 它们各自装在自己那一层，所以按一次退一级；退到"我的照片"之后，再按才是 AppRoot 的
+    // 那一套（先提示、再退出）。
+    var focusFirstRail by remember { mutableIntStateOf(0) }
+    BackHandler(enabled = section != HomeSection.Timeline) {
+        viewModel.selectSection(HomeSection.Timeline)
+        focusFirstRail++
+    }
+
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -70,6 +92,7 @@ fun HomeScreen(viewModel: MainViewModel) {
             // Otherwise returning from a photo grid would yank focus back to the
             // rail instead of landing where the user left off.
             shouldClaimFocus = viewModel.savedIndex(PositionKeys.forSection(section)) < 0,
+            focusFirstSignal = focusFirstRail,
         )
 
         Box(
@@ -98,11 +121,19 @@ private fun NavRail(
     onSignOut: () -> Unit,
     badgeOnSettings: Boolean,
     shouldClaimFocus: Boolean,
+    /** 每加一，就把光标放到菜单的第一个选项上（返回键退到这里时用）。 */
+    focusFirstSignal: Int,
 ) {
     val selectedFocus = remember { FocusRequester() }
+    val firstFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(current, shouldClaimFocus) {
         if (shouldClaimFocus) runCatching { selectedFocus.requestFocus() }
+    }
+
+    LaunchedEffect(focusFirstSignal) {
+        if (focusFirstSignal > 0) runCatching { firstFocus.requestFocus() }
     }
 
     Column(
@@ -131,17 +162,37 @@ private fun NavRail(
             HomeSection.Settings to stringResource(R.string.nav_settings),
         )
 
-        items.forEach { (target, label) ->
-            NavItem(
-                label = label,
-                selected = target == current,
-                badge = target == HomeSection.Settings && badgeOnSettings,
-                onClick = { onSelect(target) },
-                modifier = if (target == current) Modifier.focusRequester(selectedFocus) else Modifier,
-            )
+        // 菜单自己滚，底下的账号信息不跟着走。
+        //
+        // 小屏电视上六项加上页脚是放不下的：以前那是一个固定高度的 Column，最后两项被
+        // 裁在屏幕外面 —— "设置只有一半"。让菜单占住中间那块可伸缩的高度、并能滚动，
+        // 再让拿到焦点的那一项把自己带进视野，就是"按到下边它自己往上滚一下"。
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(bottom = 8.dp),
+        ) {
+            itemsIndexed(items) { index, (target, label) ->
+                val bring = remember { BringIntoViewRequester() }
+                NavItem(
+                    label = label,
+                    selected = target == current,
+                    badge = target == HomeSection.Settings && badgeOnSettings,
+                    onClick = { onSelect(target) },
+                    modifier = Modifier
+                        .then(
+                            if (target == current) Modifier.focusRequester(selectedFocus) else Modifier,
+                        )
+                        .then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                        .bringIntoViewRequester(bring)
+                        .onFocusChanged {
+                            if (it.isFocused) scope.launch { bring.bringIntoView() }
+                        },
+                )
+            }
         }
-
-        Spacer(Modifier.weight(1f))
 
         if (stats != null) {
             Text(

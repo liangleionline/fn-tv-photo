@@ -11,7 +11,7 @@ plugins {
  * BuildConfig.VERSION_NAME) and the APK's file name, so bumping it here also renames
  * the artifact that gets published.
  */
-val appVersionName = "1.6.1"
+val appVersionName = "1.7.0"
 android {
     namespace = "com.tvphoto"
     compileSdk = 36
@@ -391,7 +391,12 @@ android {
         // code, the danmaku and the Settings pane - without deleting any of it. Nothing
         // about the protocol changed, so the number moves only because the installer will
         // not lay a build over one with the same versionCode.
-        versionCode = 51
+        // 52 is 1.7.0: five things the television asked for after living with 1.6.1 — a rail
+        // that scrolls when the screen is short, a Back that steps up one level at a time
+        // instead of offering to quit, paging that carries on into the next month, a
+        // double-press to zoom with the arrows panning, and a window that is black around
+        // the photo whatever the theme is.
+        versionCode = 52
         versionName = appVersionName
 
         // How long the app may sit untouched before the 屏保相册 starts playing. The release

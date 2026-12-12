@@ -80,9 +80,10 @@ fun TvPhotoTheme(
 /**
  * The colour the window is filled with before Compose has drawn anything.
  *
- * The activity's window background is set from this at start-up: the theme in
- * `themes.xml` is a single static colour, and a light-mode launch that flashed a black
- * window first would look like the app had crashed and restarted.
+ * No longer what the activity uses — the window is filled with plain black now, because
+ * this colour is visible around a photo in the viewer and a light theme turned that edge
+ * grey. Kept because the test below it pins the scheme it belongs to, and because a
+ * caller that wants "the app's background as a platform colour" still has a name for it.
  */
 fun windowBackgroundArgb(mode: ThemeMode): Int =
     (if (mode == ThemeMode.LIGHT) TvPhotoLightColors else TvPhotoDarkColors).background.toArgb()
