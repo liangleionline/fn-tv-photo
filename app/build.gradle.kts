@@ -11,7 +11,7 @@ plugins {
  * BuildConfig.VERSION_NAME) and the APK's file name, so bumping it here also renames
  * the artifact that gets published.
  */
-val appVersionName = "1.7.2"
+val appVersionName = "1.7.3"
 android {
     namespace = "com.tvphoto"
     compileSdk = 36
@@ -409,7 +409,13 @@ android {
         // room to obey. The scale now lives inside the focus target. And 相册, because a
         // television's app list is read at three metres: the name is the name of the thing in
         // the album, and the icon is a stack of prints rather than one landscape.
-        versionCode = 54
+        // 55 is 1.7.3, three things seen in one evening on the television: the underline under the
+        // banner's 相 was read as a stray line rather than as an accent, so the banner is the
+        // stack and the wordmark and nothing else; and starting the app went 正在登录 ->
+        // the home screen with its rail drawn and 加载中 in the middle, which looked like a page
+        // caught halfway. That second is now the same loading screen as the sign-in, and the
+        // keyboard the sign-in form had opened is closed on the way in.
+        versionCode = 55
         versionName = appVersionName
 
         // How long the app may sit untouched before the 屏保相册 starts playing. The release

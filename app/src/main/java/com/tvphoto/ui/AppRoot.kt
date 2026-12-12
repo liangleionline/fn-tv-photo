@@ -1,6 +1,8 @@
 package com.tvphoto.ui
 
 import android.app.Activity
+import android.content.Context
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -50,9 +52,21 @@ fun AppRoot(viewModel: MainViewModel = viewModel()) {
     val sessionState by viewModel.sessionState.collectAsStateWithLifecycle()
     val restoring by viewModel.restoringSession.collectAsStateWithLifecycle()
     val recovering by viewModel.recoveringSession.collectAsStateWithLifecycle()
+    // Read here for one reason: the first screen of the library is a network round-trip
+    // away, and until this version the app answered that second with the *home screen*
+    // already drawn — rail, empty content, 加载中 in the middle — so opening the app looked
+    // like a page halfway through building itself rather than like the app starting. It is
+    // now covered by the same loading screen the sign-in uses, which is a continuation of
+    // it rather than a different, half-finished page. Anything that is not still loading
+    // (a failure, an empty library) falls through to the real screen, error and all.
+    val timeline by viewModel.timeline.collectAsStateWithLifecycle()
 
     when {
-        sessionState is SessionState.SignedIn -> SignedInRoot(viewModel)
+        sessionState is SessionState.SignedIn -> if (timeline is ContentState.Loading) {
+            RestoringSession(LoadingReason.OPENING, onCancel = null)
+        } else {
+            SignedInRoot(viewModel)
+        }
 
         // Credentials are on the device and the app is signing in with them: hold the
         // loading screen rather than drawing a login form that is about to be replaced.
@@ -69,10 +83,11 @@ fun AppRoot(viewModel: MainViewModel = viewModel()) {
     }
 }
 
-/** Which of the two start-up-shaped sign-ins the loading screen is covering. */
+/** Which of the start-up-shaped waits the loading screen is covering. */
 private enum class LoadingReason(val title: Int, val hint: Int, val slow: Int) {
     RESTORING(R.string.login_restoring, R.string.login_restoring_hint, R.string.login_restoring_slow),
     RECOVERING(R.string.login_recovering, R.string.login_recovering_hint, R.string.login_recovering_slow),
+    OPENING(R.string.opening_library, R.string.opening_library_hint, R.string.opening_library_slow),
 }
 
 /**
@@ -139,6 +154,18 @@ private const val SLOW_SIGN_IN_MILLIS = 6_000L
 private fun SignedInRoot(viewModel: MainViewModel) {
     val stack by viewModel.stack.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    // The software keyboard is a window of its own: it does not close because the text field
+    // that opened it has gone away. The sign-in form is the only screen in this app with text
+    // fields, so its keyboard used to still be up over the first second of the library — half
+    // a screen of qwerty over a 加载中 — which is what this dismisses. Closed from here rather
+    // than from the form because this is the composable that knows the form has been replaced,
+    // and because the same call covers a session recovered from a stale token.
+    val windowToken = (context as? Activity)?.window?.decorView?.windowToken
+    LaunchedEffect(Unit) {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(windowToken, 0)
+    }
 
     var lastBackAt by remember { mutableLongStateOf(0L) }
     var showExitHint by remember { mutableStateOf(false) }

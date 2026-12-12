@@ -19,6 +19,9 @@
     <string name="login_restoring">Signing in…</string>
     <string name="login_restoring_hint">Signing in with the saved account</string>
     <string name="login_restoring_slow">Taking a while — press back to use another account</string>
+    <string name="opening_library">Opening…</string>
+    <string name="opening_library_hint">Reading the timeline</string>
+    <string name="opening_library_slow">A large library — still reading</string>
     <!-- Shown when the token the app was using went stale — the NAS retired it while the
          app sat idle — and it is logging in again by itself. No back key here: there is
          nothing useful behind it, and the login form appears by itself if this fails. -->

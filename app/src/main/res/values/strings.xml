@@ -19,6 +19,9 @@
     <string name="login_restoring">正在登录…</string>
     <string name="login_restoring_hint">正在用已保存的账号自动登录</string>
     <string name="login_restoring_slow">登录有点慢…按返回键可改用其他账号</string>
+    <string name="opening_library">正在打开相册…</string>
+    <string name="opening_library_hint">正在读取时间线</string>
+    <string name="opening_library_slow">相册有点大，还在读…</string>
     <!-- Shown when the token the app was using went stale — the NAS retired it while the
          app sat idle — and it is logging in again by itself. No 返回 key here: there is
          nothing useful behind it, and the login form appears by itself if this fails. -->

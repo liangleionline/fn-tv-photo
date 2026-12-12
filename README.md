@@ -109,14 +109,14 @@
 
 已经签名打包好的 APK 挂在本仓库的 GitHub Release 上，直接下载就行，不必自己构建：
 
-**<https://github.com/liangleionline/fn-tv-photo/releases/latest>** —— `FN-tvphoto-1.7.2.apk`，约 16 MiB。
+**<https://github.com/liangleionline/fn-tv-photo/releases/latest>** —— `FN-tvphoto-1.7.3.apk`，约 16 MiB。
 
 > **第一次装要卸载旧版。** 本仓库用自己的签名（`app/tvphoto.jks`），和上游作者的签名不同，Android 不接受不同签名的包覆盖安装。卸载一次、装上这一版之后，**以后每次升级都不用再卸载**，应用内升级也能直接装。
 
 装到电视上：
 
 ```bash
-adb install -r FN-tvphoto-1.7.2.apk
+adb install -r FN-tvphoto-1.7.3.apk
 ```
 
 装好之后也可以让应用自己升级：**设置 → 版本升级 → 检测升级**，或者在主菜单上看到「设置」旁边的红点时进去看看。
