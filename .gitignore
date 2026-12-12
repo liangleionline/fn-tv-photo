@@ -24,9 +24,17 @@ local.properties
 *.iml
 .DS_Store
 
-# Release signing material — generate your own; see README.
-*.jks
+# Release signing material.
+#
+# This fork commits its own keystore on purpose: every build has to carry the same
+# signature or a television refuses to install one over the other, and a key that lives
+# only on one machine is a key that gets lost. The upstream project generated its own and
+# never committed it, which is why this fork's first install has to uninstall theirs.
 *.keystore
+*/*.keystore
+*.jks
+*/*.jks
+!app/tvphoto.jks
 
 # Mock NAS server
 tools/mock-nas/node_modules/

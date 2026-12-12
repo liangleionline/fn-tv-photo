@@ -153,24 +153,43 @@ class SessionRepository(
 
         _state.value = SessionState.SigningIn
 
+        var usedBaseUrl = baseUrl
+
         return try {
-            // Pass the gateway's access-code gate first when one is configured. The
-            // authorisation lands in the cookie jar, which the login WebSocket then
-            // reuses — without it the upgrade is refused with 401.
-            if (accessCode.isNotBlank()) {
-                when (accessCodeClient.authorize(baseUrl, accessCode.trim())) {
-                    FnAccessCodeClient.Result.AUTHORIZED,
-                    FnAccessCodeClient.Result.NOT_REQUIRED,
-                    -> Unit
-
-                    FnAccessCodeClient.Result.REJECTED ->
-                        throw FnAccessCodeRejectedException()
-
-                    FnAccessCodeClient.Result.UNREACHABLE -> Unit // let login report it
+            val loggedIn = try {
+                loginAt(baseUrl, userName, password, accessCode.trim())
+            } catch (e: Exception) {
+                // A LAN address typed with no scheme and a non-standard port is assumed
+                // https above, and a NAS serving plain HTTP on that port answers that
+                // assumption with a handshake failure rather than a refused connection.
+                // One deliberate retry over cleartext, for a private address only, is
+                // what turns "cannot connect" into a login — and the address that worked
+                // is what gets stored, so this costs a round trip once.
+                val cleartext = cleartextVariantOf(baseUrl)
+                if (cleartext != null && isLocalAddress(baseUrl) && isTlsFailure(e)) {
+                    loginAt(cleartext, userName, password, accessCode.trim()).also {
+                        usedBaseUrl = cleartext
+                    }
+                } else {
+                    throw e
                 }
             }
 
-            val loggedIn = authClient.login(baseUrl, userName, password)
+            if (usedBaseUrl != baseUrl) {
+                // Remember the scheme that actually worked: re-signing in later replays
+                // this address, and an https-only record would fail the same handshake
+                // every time the app restarted.
+                settings.host = usedBaseUrl
+                settings.saveAccount(
+                    SavedAccount(
+                        host = usedBaseUrl,
+                        user = userName,
+                        password = password,
+                        accessCode = accessCode.trim(),
+                    ),
+                )
+            }
+
             adopt(loggedIn.session, loggedIn.socket)
             Result.success(loggedIn.session)
         } catch (e: Exception) {
@@ -184,6 +203,64 @@ class SessionRepository(
             _state.value = SessionState.Failed(e.message ?: "login failed")
             Result.failure(e)
         }
+    }
+
+    /**
+     * One complete login attempt against one address.
+     *
+     * Split out so that the cleartext retry runs exactly the same steps — the access-code
+     * gate included — rather than a version of them that skips the half a fresh device
+     * needs.
+     */
+    private suspend fun loginAt(
+        baseUrl: String,
+        userName: String,
+        password: String,
+        accessCode: String,
+    ): FnAuthClient.LoggedIn {
+        // Pass the gateway's access-code gate first when one is configured. The
+        // authorisation lands in the cookie jar, which the login WebSocket then
+        // reuses — without it the upgrade is refused with 401.
+        if (accessCode.isNotBlank()) {
+            when (accessCodeClient.authorize(baseUrl, accessCode)) {
+                FnAccessCodeClient.Result.AUTHORIZED,
+                FnAccessCodeClient.Result.NOT_REQUIRED,
+                -> Unit
+
+                FnAccessCodeClient.Result.REJECTED ->
+                    throw FnAccessCodeRejectedException()
+
+                FnAccessCodeClient.Result.UNREACHABLE -> Unit // let login report it
+            }
+        }
+
+        return authClient.login(baseUrl, userName, password)
+    }
+
+    /**
+     * Whether a failure is the TLS handshake itself — the one kind a cleartext retry can
+     * fix. A wrong password, a refused access code or a NAS that is switched off all look
+     * like other things, and none of them is helped by sending the password in the clear.
+     */
+    private fun isTlsFailure(error: Throwable): Boolean {
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 8) {
+            if (current is javax.net.ssl.SSLException ||
+                current is java.security.cert.CertificateException
+            ) {
+                return true
+            }
+            val message = current.message.orEmpty().lowercase()
+            if ("ssl" in message || "handshake" in message ||
+                "trust anchor" in message || "certificate" in message
+            ) {
+                return true
+            }
+            current = current.cause
+            depth++
+        }
+        return false
     }
 
     /**

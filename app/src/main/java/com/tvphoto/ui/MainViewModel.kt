@@ -485,6 +485,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun savedAccountFor(host: String, user: String): SavedAccount? =
         accountFor(container.settings.savedAccounts, host, user)
 
+    /**
+     * Forgets one remembered login.
+     *
+     * Only the shortcut: the NAS account, its password on the server and every photo stay
+     * exactly where they are. What goes is the television's habit of filling that password
+     * in for whoever picks up the remote — which is the point of being able to remove it.
+     */
+    fun forgetAccount(account: SavedAccount) {
+        val remaining = container.settings.savedAccounts.filterNot {
+            it.host.equals(account.host, ignoreCase = true) &&
+                it.user.equals(account.user, ignoreCase = true)
+        }
+        container.settings.savedAccounts = remaining
+    }
+
     private val galleryCache = mutableMapOf<String, GalleryState>()
     private val previewRequests = mutableSetOf<String>()
 

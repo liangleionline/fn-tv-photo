@@ -25,13 +25,19 @@ data class SavedAccount(
 const val MAX_SAVED_ACCOUNTS = 5
 
 /**
- * The form of a typed address that a saved account is keyed by: `host:port`, so
- * `192.168.31.14` and `192.168.31.14:50316` do not become two entries for one NAS.
+ * The form of a typed address that a saved account is keyed by: the normalised base URL,
+ * scheme included, so `http://192.168.31.14:8080` and `https://192.168.31.14:5667` are two
+ * servers rather than one.
+ *
+ * The scheme is part of the key because it is part of the address: an entry saved against
+ * a NAS's cleartext port has to be reconnected the same way after a restart, and a key that
+ * dropped the scheme could only ever reconnect over https.
  *
  * Shared with [SessionRepository] so the login screen looks up the same key that was
- * stored.
+ * stored. A *match* is made on host and port alone (see `sameLoginAs`), so retyping the
+ * address without its scheme still finds the entry.
  */
-fun rememberedHost(typed: String): String = displayHost(normalizeBaseUrl(typed.trim()))
+fun rememberedHost(typed: String): String = normalizeBaseUrl(typed.trim())
 
 /**
  * Whether [host] was saved by a version that still had FN ID sign-in.
@@ -49,9 +55,16 @@ internal fun isLegacyFnIdHost(host: String): Boolean {
     return value.matches(Regex("^[a-zA-Z][a-zA-Z0-9-]{4,31}$"))
 }
 
-/** True when both refer to the same login; hosts and users are matched case-insensitively. */
+/**
+ * True when both refer to the same login; hosts and users are matched case-insensitively.
+ *
+ * The host is compared without its scheme, because the same NAS reached over http and over
+ * https is one server with one account list — switching the address from one to the other
+ * should refresh that entry, not add a second copy of it.
+ */
 private fun SavedAccount.sameLoginAs(other: SavedAccount): Boolean =
-    host.equals(other.host, ignoreCase = true) && user.equals(other.user, ignoreCase = true)
+    displayHost(host).equals(displayHost(other.host), ignoreCase = true) &&
+        user.equals(other.user, ignoreCase = true)
 
 /**
  * Puts [account] at the front — most recent first — refreshing any earlier entry for the

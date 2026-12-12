@@ -34,11 +34,14 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvphoto.R
 import com.tvphoto.data.ERROR_HOST_REQUIRED
+import com.tvphoto.data.SavedAccount
 import com.tvphoto.data.SessionState
+import com.tvphoto.data.displayHost
 import com.tvphoto.data.fn.ERROR_ACCESS_CODE_REJECTED
 import com.tvphoto.data.fn.ERROR_ACCESS_CODE_REQUIRED
 import com.tvphoto.data.fn.ERROR_CERTIFICATE_CHANGED
 import com.tvphoto.ui.MainViewModel
+import com.tvphoto.ui.components.ConfirmDialog
 import com.tvphoto.ui.components.FocusableSurface
 import com.tvphoto.ui.components.TvTextField
 
@@ -53,6 +56,11 @@ fun LoginScreen(viewModel: MainViewModel, state: SessionState) {
     // extra field on a TV keyboard is a real cost. It appears when the server
     // actually demands it, or when one has already been saved.
     var showAccessCode by remember { mutableStateOf(viewModel.savedAccessCode.isNotBlank()) }
+
+    // The shortcut list is copied into state so that forgetting one row redraws the list
+    // without leaving the screen; the store itself is the source of truth.
+    var accounts by remember { mutableStateOf(viewModel.savedAccounts) }
+    var forgetTarget by remember { mutableStateOf<SavedAccount?>(null) }
 
     val signingIn = state is SessionState.SigningIn
     val errorMessage = (state as? SessionState.Failed)?.message
@@ -94,7 +102,7 @@ fun LoginScreen(viewModel: MainViewModel, state: SessionState) {
             // Typing a hostname with a remote is painful, so previously used logins are
             // offered as one-press shortcuts. Each carries its own account: one NAS can
             // have several, with different passwords and access codes.
-            if (viewModel.savedAccounts.isNotEmpty()) {
+            if (accounts.isNotEmpty()) {
                 Spacer(Modifier.height(40.dp))
                 Text(
                     text = stringResource(R.string.login_remember),
@@ -102,7 +110,7 @@ fun LoginScreen(viewModel: MainViewModel, state: SessionState) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                viewModel.savedAccounts.forEach { account ->
+                accounts.forEach { account ->
                     FocusableSurface(
                         onClick = {
                             // Fill the form as well as signing in, so a failure leaves
@@ -120,6 +128,10 @@ fun LoginScreen(viewModel: MainViewModel, state: SessionState) {
                                 account.accessCode,
                             )
                         },
+                        // Holding OK asks whether to forget this row. The shortcuts carry
+                        // passwords, and before this the only way to get rid of one was to
+                        // clear the app's data — which also threw away everything else.
+                        onLongClick = { forgetTarget = account },
                         containerColor = MaterialTheme.colorScheme.surface,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -132,7 +144,7 @@ fun LoginScreen(viewModel: MainViewModel, state: SessionState) {
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = account.host,
+                                text = displayHost(account.host),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -263,6 +275,20 @@ fun LoginScreen(viewModel: MainViewModel, state: SessionState) {
                 }
             }
         }
+    }
+
+    forgetTarget?.let { target ->
+        ConfirmDialog(
+            title = stringResource(R.string.login_forget_title),
+            body = stringResource(R.string.login_forget_body, target.user, displayHost(target.host)),
+            confirmLabel = stringResource(R.string.login_forget_confirm),
+            onConfirm = {
+                viewModel.forgetAccount(target)
+                accounts = viewModel.savedAccounts
+                forgetTarget = null
+            },
+            onDismiss = { forgetTarget = null },
+        )
     }
 }
 

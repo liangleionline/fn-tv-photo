@@ -132,11 +132,29 @@ class SavedAccountTest {
     }
 
     @Test
-    fun `an address is remembered as host and port`() {
-        assertEquals("192.168.31.14:50316", rememberedHost(" 192.168.31.14:50316 "))
-        // A bare address takes the secure default, since the app is HTTPS only.
-        assertEquals("192.168.31.14:5667", rememberedHost("192.168.31.14"))
-        assertEquals("nas.example.com:5667", rememberedHost("https://nas.example.com"))
+    fun `an address is remembered with its scheme`() {
+        // The scheme is part of the address now: a NAS reached over its cleartext port has
+        // to be reconnected the same way after a restart, and a key without it could only
+        // ever reconnect over https.
+        assertEquals("https://192.168.31.14:50316", rememberedHost(" 192.168.31.14:50316 "))
+        assertEquals("https://192.168.31.14:5667", rememberedHost("192.168.31.14"))
+        assertEquals("https://nas.example.com:5667", rememberedHost("https://nas.example.com"))
+        assertEquals("http://nas.example.com:8080", rememberedHost("http://nas.example.com:8080"))
+        assertEquals("http://192.168.1.4:5666", rememberedHost("192.168.1.4:5666"))
+    }
+
+    @Test
+    fun `the same server over http and https is one saved login`() {
+        val https = SavedAccount("https://192.168.1.4:8080", "anna", "pw", "")
+        val http = SavedAccount("http://192.168.1.4:8080", "anna", "pw", "")
+
+        // Typing the address without a scheme still finds the saved entry, whichever
+        // scheme it was stored with.
+        assertEquals(https, accountFor(listOf(https), "192.168.1.4:8080", "anna"))
+        assertEquals(http, accountFor(listOf(http), "192.168.1.4:8080", "anna"))
+
+        // And re-saving over http refreshes the https entry instead of adding a second one.
+        assertEquals(listOf(http), mergeAccount(listOf(https), http))
     }
 
     @Test

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,11 +28,19 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * The focusable building block for the whole UI.
@@ -54,9 +63,58 @@ fun FocusableSurface(
     containerColor: Color = MaterialTheme.colorScheme.surface,
     focusedContainerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     onFocus: (() -> Unit)? = null,
+    /**
+     * What holding OK does, or null when holding it means nothing here.
+     *
+     * Held, not tapped: the press has to last [LONG_PRESS_MILLIS] without the remote
+     * repeating, which is why this reads the key events rather than using
+     * `combinedClickable` — that one only knows about touches, and a television has none.
+     */
+    onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+
+    // The hold timer. `longPressed` is what stops the release from also counting as a tap:
+    // the dialog that a long press opens is dismissed with the same OK, and without this
+    // the release that closes it would sign in from behind the dialog.
+    val scope = rememberCoroutineScope()
+    var hold by remember { mutableStateOf<Job?>(null) }
+    var longPressed by remember { mutableStateOf(false) }
+
+    val longPressKeys = onLongClick?.let { handler ->
+        Modifier.onPreviewKeyEvent { event ->
+            if (event.key != Key.DirectionCenter && event.key != Key.Enter) return@onPreviewKeyEvent false
+            when (event.type) {
+                KeyEventType.KeyDown -> {
+                    // A new press always starts clean, which is also what heals a flag left
+                    // set by a release that landed in a dialog instead of here.
+                    longPressed = false
+                    if (hold == null) {
+                        hold = scope.launch {
+                            delay(LONG_PRESS_MILLIS)
+                            longPressed = true
+                            handler()
+                        }
+                    }
+                    false
+                }
+
+                KeyEventType.KeyUp -> {
+                    hold?.cancel()
+                    hold = null
+                    if (longPressed) {
+                        longPressed = false
+                        true // consumed: this was the end of a hold, not a tap
+                    } else {
+                        false
+                    }
+                }
+
+                else -> false
+            }
+        }
+    } ?: Modifier
 
     // Animated rather than snapped: on a slow TV the jump from one size to another in
     // a single frame reads as the UI skipping, and a short tween also covers the frame
@@ -71,6 +129,7 @@ fun FocusableSurface(
 
     Box(
         modifier = modifier
+            .then(longPressKeys)
             .graphicsLayer {
                 scaleX = scale.value
                 scaleY = scale.value
@@ -93,6 +152,14 @@ fun FocusableSurface(
 
 /** How long a card takes to grow into focus. Short enough to still feel immediate. */
 private const val FOCUS_SCALE_MILLIS = 140
+
+/**
+ * How long OK has to be held before it counts as a long press.
+ *
+ * Long enough that a normal press of a sticky remote key is not read as a hold, short
+ * enough that nobody sits there wondering whether it took.
+ */
+private const val LONG_PRESS_MILLIS = 650L
 
 /** Centred status text used for loading, empty and error states. */
 @Composable

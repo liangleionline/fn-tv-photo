@@ -6,7 +6,7 @@
     <string name="login_title">FN Photo</string>
     <string name="login_subtitle">Connect to your fnOS NAS</string>
     <string name="login_host">Server address</string>
-    <string name="login_host_hint">https://192.168.1.10:5667 (HTTPS only)</string>
+    <string name="login_host_hint">192.168.1.10 or http://192.168.1.10:5666 (HTTPS or HTTP)</string>
     <string name="login_user">Username</string>
     <string name="login_password">Password</string>
     <string name="login_access_code">Access code</string>
@@ -25,7 +25,7 @@
     <string name="login_recovering">Reconnecting…</string>
     <string name="login_recovering_hint">The session expired, signing in again</string>
     <string name="login_recovering_slow">Still reconnecting — the NAS may be waking up or unreachable</string>
-    <string name="login_remember">Saved accounts (use up/down, press OK to sign in)</string>
+    <string name="login_remember">Saved accounts (up/down, OK to sign in, long press OK to delete)</string>
     <string name="login_failed">Sign-in failed</string>
     <string name="host_required">Enter your fnOS device address</string>
 
@@ -264,4 +264,10 @@
     <string name="folders_layout_grid">Grid</string>
     <string name="folders_layout_list">List</string>
     <string name="folders_count">%1$d</string>
+
+    <!-- Deleting one remembered login, from the login screen. -->
+    <string name="login_forget_title">Delete this saved login?</string>
+    <string name="login_forget_body">%1$s · %2$s\nThe television stops filling this account in. The account and its photos on the NAS are untouched.</string>
+    <string name="login_forget_confirm">Delete</string>
+    <string name="login_forget_cancel">Cancel</string>
 </resources>

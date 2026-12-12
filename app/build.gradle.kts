@@ -11,7 +11,7 @@ plugins {
  * BuildConfig.VERSION_NAME) and the APK's file name, so bumping it here also renames
  * the artifact that gets published.
  */
-val appVersionName = "1.5.11"
+val appVersionName = "1.6.0"
 android {
     namespace = "com.tvphoto"
     compileSdk = 36
@@ -373,7 +373,20 @@ android {
         // Two guards, so a refusal costs one request instead of one per photo: once per code
         // per session, and — because a pinned `TUPING_BASE_URL` refuses every code at once —
         // once per session for the whole server.
-        versionCode = 37
+        //
+        // 50 is 1.6.0 — the first build of this fork rather than of the upstream project.
+        //
+        // 38 through 49 were the upstream author's 1.5.12–1.5.23, shipped from his own
+        // machine as APKs on Gitee with no source published for them. This fork never had
+        // those numbers installed, so it starts above them: a television that still carries
+        // an upstream build has to be able to install this one over it, and a versionCode
+        // that went backwards would also make the update check call every future release
+        // "already installed". The number is the one thing that must not be reused.
+        //
+        // 1.6.0 is three changes rather than a rebase: HTTP as well as HTTPS on the login
+        // screen, a remembered login that can be deleted (hold OK), and an update check
+        // that reads this fork's own releases instead of the upstream author's.
+        versionCode = 50
         versionName = appVersionName
 
         // How long the app may sit untouched before the 屏保相册 starts playing. The release

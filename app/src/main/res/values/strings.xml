@@ -6,7 +6,7 @@
     <string name="login_title">FN Photo</string>
     <string name="login_subtitle">连接你的飞牛 NAS</string>
     <string name="login_host">服务器地址</string>
-    <string name="login_host_hint">https://192.168.1.10:5667（仅支持 HTTPS）</string>
+    <string name="login_host_hint">192.168.1.10 或 http://192.168.1.10:5666（HTTPS / HTTP 均可）</string>
     <string name="login_user">账号</string>
     <string name="login_password">密码</string>
     <string name="login_access_code">访问码</string>
@@ -25,7 +25,7 @@
     <string name="login_recovering">正在重新连接…</string>
     <string name="login_recovering_hint">登录状态已过期，正在自动重新登录</string>
     <string name="login_recovering_slow">还在重连…NAS 可能刚唤醒或暂时不可达</string>
-    <string name="login_remember">已保存的账号（上下键选择，OK 直接登录）</string>
+    <string name="login_remember">已保存的账号（上下键选择，OK 直接登录，长按 OK 删除）</string>
     <string name="login_failed">登录失败</string>
     <string name="host_required">请填写飞牛设备地址</string>
 
@@ -267,4 +267,10 @@
     <string name="folders_layout_grid">网格</string>
     <string name="folders_layout_list">列表</string>
     <string name="folders_count">%1$d</string>
+
+    <!-- Deleting one remembered login, from the login screen. -->
+    <string name="login_forget_title">删除这个登录记录？</string>
+    <string name="login_forget_body">%1$s · %2$s\n删除后这台电视不再自动填充这个账号，NAS 上的账号与照片不受影响。</string>
+    <string name="login_forget_confirm">删除</string>
+    <string name="login_forget_cancel">取消</string>
 </resources>

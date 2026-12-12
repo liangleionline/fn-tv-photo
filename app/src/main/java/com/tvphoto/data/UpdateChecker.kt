@@ -59,12 +59,15 @@ sealed interface UpdateCheckResult {
 /**
  * Asks where this app is published what the newest release is.
  *
- * There are two such places, and both are asked at once because they are reachable from
- * different halves of the world:
+ * There is one such place: **this fork's own GitHub Releases**. The address used to be the
+ * upstream author's two repositories (Gitee and GitHub); they are gone from here on purpose,
+ * because this build is no longer their build — it is signed with a different key, carries
+ * its own fixes, and a release offered from upstream would be an APK this installation
+ * refuses to install.
  *
- *  - **Gitee**, which is domestic to this app's users. A Chinese home network that
- *    blackholes github.com - the app's own author has one - answers Gitee normally.
- *  - **GitHub**, which is where the project lives and what everyone else can reach.
+ * One source rather than two, then, and the parallel-ask machinery below is kept anyway: it
+ * is what makes a slow or unreachable answer a line of text on the row instead of a hang,
+ * and it still merges several sources if a mirror is ever added back.
  *
  * Asking them in sequence produced the worst moment this feature has had: on a network
  * that drops packets to GitHub, the check sat on 检查中… for twenty-one seconds before
@@ -91,8 +94,8 @@ class UpdateChecker(
     /**
      * The page a user can open on a phone or a computer when the in-app route is blocked.
      *
-     * The Gitee one, because that is the one this app's users can normally open; the
-     * GitHub page is reachable from fewer of these networks than the app itself is.
+     * This fork's own release page, because that is the only page whose APK this
+     * installation will accept.
      */
     val releasePageUrl: String get() = SOURCES.first().releasePageUrl
 
@@ -283,16 +286,14 @@ class UpdateChecker(
          */
         private val SOURCES = listOf(
             Source(
-                name = "Gitee",
-                manifestUrl = "https://gitee.com/kungfucode/fn-tv-photo/raw/master/version.json",
-                latestUrl = "https://gitee.com/kungfucode/fn-tv-photo/releases/latest",
-            ),
-            Source(
                 name = "GitHub",
-                manifestUrl = "https://github.com/kungfucode-rex/fn-tv-photo/releases/latest/download/version.json",
-                latestUrl = "https://github.com/kungfucode-rex/fn-tv-photo/releases/latest",
+                manifestUrl = "$RELEASES_URL/latest/download/version.json",
+                latestUrl = "$RELEASES_URL/latest",
             ),
         )
+
+        /** This fork's releases, and the only place an update is ever fetched from. */
+        private const val RELEASES_URL = "https://github.com/liangleionline/fn-tv-photo/releases"
 
         /** The release asset the app reads; see tools/release-manifest.ps1. */
         const val MANIFEST_NAME = "version.json"
