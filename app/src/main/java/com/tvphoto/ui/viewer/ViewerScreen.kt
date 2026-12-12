@@ -552,36 +552,44 @@ fun ViewerScreen(
         pending.isNotEmpty() || frontIsLoading() || originalRequest != null
     }
 
-    PrefetchAhead(
-        itemCount = items.size,
-        anchor = prefetchAnchor,
-        // Narrowed, not stopped, while the viewer waits for a picture of its own.
-        //
-        // Standing the window down entirely was the old behaviour, and on a shared album
-        // over a tunnel it is what left a show on thumbnails for good: an original takes
-        // longer to arrive than any interval worth watching, and a window cancelled at the
-        // start of every step never completes one — only a complete body becomes a disk
-        // cache entry, so each step began the same bytes again from nothing.
-        //
-        // One download at a time loses the race politely and still fills the cache between
-        // steps; `ImagePrefetcher.prefetch` re-reads this between batches.
-        narrowWhenHeld = true,
-        hold = waitingForItsOwn,
-        // Which tier is being warmed, and whether a show is running, are the two facts
-        // that make the window's contents wrong rather than merely stale — a show draws
-        // its next photo from the whole list instead of from the position the window is
-        // anchored at — so either one re-anchors it.
-        restartKey = wantsOriginal to slideshowRunning,
-        prefetch = { from, held ->
-            viewModel.warmImageCache(
-                items = items,
-                fromIndex = from,
-                original = wantsOriginal,
-                limit = if (slideshowRunning) SHOW_WARM_LIMIT else ImagePrefetcher.DEFAULT_LIMIT,
-                held = held,
-            )
-        },
-    )
+    // 视频在播时整个预取窗口停下。
+    //
+    // 它本来是给翻页提速的，而视频在播的时候没有"下一页"要抢：解码器正在从同一块网卡、
+    // 同一个 NAS 上读一个几 G 的文件，四个并行的原图下载下载的却是一堆没人要看的照片。
+    // 老机器上这就是掉帧和卡顿的另一半来源 —— 播放器自己的那条队列（见 `FnHttp.videoClient`）
+    // 只管住了 HTTP 层，管不住这里占掉的带宽。
+    if (!current.isVideo) {
+        PrefetchAhead(
+            itemCount = items.size,
+            anchor = prefetchAnchor,
+            // Narrowed, not stopped, while the viewer waits for a picture of its own.
+            //
+            // Standing the window down entirely was the old behaviour, and on a shared album
+            // over a tunnel it is what left a show on thumbnails for good: an original takes
+            // longer to arrive than any interval worth watching, and a window cancelled at the
+            // start of every step never completes one — only a complete body becomes a disk
+            // cache entry, so each step began the same bytes again from nothing.
+            //
+            // One download at a time loses the race politely and still fills the cache between
+            // steps; `ImagePrefetcher.prefetch` re-reads this between batches.
+            narrowWhenHeld = true,
+            hold = waitingForItsOwn,
+            // Which tier is being warmed, and whether a show is running, are the two facts
+            // that make the window's contents wrong rather than merely stale — a show draws
+            // its next photo from the whole list instead of from the position the window is
+            // anchored at — so either one re-anchors it.
+            restartKey = wantsOriginal to slideshowRunning,
+            prefetch = { from, held ->
+                viewModel.warmImageCache(
+                    items = items,
+                    fromIndex = from,
+                    original = wantsOriginal,
+                    limit = if (slideshowRunning) SHOW_WARM_LIMIT else ImagePrefetcher.DEFAULT_LIMIT,
+                    held = held,
+                )
+            },
+        )
+    }
 
     /**
      * Starts the show's interval again when a step left the queue without a photo

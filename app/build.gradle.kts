@@ -11,7 +11,7 @@ plugins {
  * BuildConfig.VERSION_NAME) and the APK's file name, so bumping it here also renames
  * the artifact that gets published.
  */
-val appVersionName = "1.7.0"
+val appVersionName = "1.7.1"
 android {
     namespace = "com.tvphoto"
     compileSdk = 36
@@ -396,7 +396,13 @@ android {
         // instead of offering to quit, paging that carries on into the next month, a
         // double-press to zoom with the arrows panning, and a window that is black around
         // the photo whatever the theme is.
-        versionCode = 52
+        // 53 is 1.7.1, the build after 1.7.0 was watched on the television for an evening. It is
+        // the video player and nothing else: every clip after the first one played its sound
+        // into a `PlayerView` that had never been given the new player, so the picture stayed
+        // on the frame the released one left behind — and a landscape clip arriving on a
+        // surface still shaped by a portrait one was squeezed into it. One player for the whole
+        // screen, re-pointed at each clip, with a deeper buffer and its own HTTP queue.
+        versionCode = 53
         versionName = appVersionName
 
         // How long the app may sit untouched before the 屏保相册 starts playing. The release

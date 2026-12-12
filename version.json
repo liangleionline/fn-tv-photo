@@ -1,7 +1,7 @@
 {
-  "versionName": "1.7.0",
-  "versionCode": 52,
-  "apkUrl": "https://github.com/liangleionline/fn-tv-photo/releases/download/v1.7.0/FN-tvphoto-1.7.0.apk",
-  "sha256": "63ADA73644288D088AC98B56F477C6A7E36EABE2882456BBE69D5118090D7CC4",
-  "sizeBytes": 16588962
+  "versionName": "1.7.1",
+  "versionCode": 53,
+  "apkUrl": "https://github.com/liangleionline/fn-tv-photo/releases/latest/download/FN-tvphoto-1.7.1.apk",
+  "sha256": "ADBEE4BF7F5BE403143D20C80BE479372CA23B40D9B87512A8249225A8514A8D",
+  "sizeBytes": 16588960
 }

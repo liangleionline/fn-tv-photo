@@ -117,8 +117,20 @@ class AppContainer(context: Context) {
      * own: the NAS certificate is pinned rather than issued by a trusted root, the
      * 访问码 travels as a cookie and the stream is authorised by the `AccessToken`
      * header. See [OkHttpDataSource].
+     *
+     * Same *credentials*, not the same *queue*: `videoClient` shares [mediaHttp]'s
+     * connection pool and TLS state but keeps its own [okhttp3.Dispatcher], so the
+     * prefetcher's four full-size downloads cannot sit in front of the bytes the decoder
+     * is waiting for. See `FnHttp.videoClient`.
      */
-    val videoStreams: DataSource.Factory = OkHttpDataSource.Factory(mediaHttp)
+    val videoStreams: DataSource.Factory = OkHttpDataSource.Factory(
+        FnHttp.videoClient(
+            cookieJar = cookieJar,
+            tokenProvider = { sessions.token },
+            trust = certificateTrust,
+            pool = mediaHttp.connectionPool,
+        ),
+    )
 
     val signMode: SignMode get() = signedHttp.currentSignMode
 

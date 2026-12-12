@@ -1,5 +1,6 @@
 package com.tvphoto.data.fn
 
+import okhttp3.ConnectionPool
 import okhttp3.CookieJar
 import okhttp3.Dispatcher
 import okhttp3.Interceptor
@@ -77,12 +78,53 @@ object FnHttp {
             .build()
 
     /**
+     * Client for the video stream, which is [mediaClient]'s twin in everything but the
+     * line that matters: its own [Dispatcher], hence its own budget of in-flight
+     * requests.
+     *
+     * Sharing [mediaClient] meant sharing its eight-per-host allowance with the
+     * prefetcher, the thumbnails on screen and the photo the viewer was waiting for.
+     * OkHttp counts `maxRequestsPerHost` per dispatcher, so the player's next read could
+     * simply queue behind four full-size originals nobody was looking at — on screen that
+     * is a video that plays for two seconds, stops, plays again: dropped frames that have
+     * nothing to do with the decoder.
+     *
+     * The connection pool is shared, so this is not a second TLS handshake to the same
+     * pinned certificate; only the queue is separate. Reads are allowed twice as long as
+     * an image's, because a 4K original over Wi-Fi can leave the socket quiet for a while
+     * and a timeout mid-stream costs a full reopen.
+     */
+    fun videoClient(
+        cookieJar: CookieJar,
+        tokenProvider: () -> String?,
+        trust: FnCertificateTrust,
+        pool: ConnectionPool,
+    ): OkHttpClient =
+        OkHttpClient.Builder()
+            .cookieJar(cookieJar)
+            .tls(trust)
+            .connectionPool(pool)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .dispatcher(Dispatcher().apply {
+                maxRequests = VIDEO_MAX_REQUESTS
+                // One stream, one or two reads at a time; the rest is headroom for the
+                // reopen that follows a seek.
+                maxRequestsPerHost = VIDEO_MAX_REQUESTS
+            })
+            .addInterceptor(MediaAuthInterceptor(tokenProvider))
+            .build()
+
+    /**
      * How many media requests may be in flight. The prefetcher itself runs four at a
      * time (see `ImagePrefetcher`), so these leave the rest of the budget to whatever
      * is actually on screen.
      */
     private const val MEDIA_MAX_REQUESTS = 16
     private const val MEDIA_MAX_REQUESTS_PER_HOST = 8
+
+    /** The player's own queue — see [videoClient]. */
+    private const val VIDEO_MAX_REQUESTS = 4
 
     /** The same trust decision on every connection the app makes to the NAS. */
     private fun OkHttpClient.Builder.tls(trust: FnCertificateTrust): OkHttpClient.Builder =
