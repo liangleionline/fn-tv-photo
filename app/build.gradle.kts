@@ -11,7 +11,7 @@ plugins {
  * BuildConfig.VERSION_NAME) and the APK's file name, so bumping it here also renames
  * the artifact that gets published.
  */
-val appVersionName = "1.7.6"
+val appVersionName = "1.7.7"
 android {
     namespace = "com.tvphoto"
     compileSdk = 36
@@ -446,7 +446,14 @@ android {
         // closes, the album list is asked for only once there is a session to ask with, and a
         // re-login for the same account on the same NAS is no longer treated as a new library.
         // versionCode 58.
-        versionCode = 58
+        // 59 is 1.7.7, a resources-only build: nothing in the code changes, the launcher
+        // artwork does. The icon bitmaps were one generation behind the densities a 4K
+        // television's launcher asks for, so it stretched a small PNG to fill a tile that is
+        // twice as wide; the legacy buckets are now rendered from a 1024px master at twice the
+        // nominal size, the adaptive-icon foreground ships in every density instead of only
+        // xxxhdpi, and the banner gets a 1280x720 xxhdpi bucket so the row does not upscale
+        // the 640px one. versionCode 59.
+        versionCode = 59
         versionName = appVersionName
 
         // How long the app may sit untouched before the 屏保相册 starts playing. The release
