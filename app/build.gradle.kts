@@ -11,7 +11,7 @@ plugins {
  * BuildConfig.VERSION_NAME) and the APK's file name, so bumping it here also renames
  * the artifact that gets published.
  */
-val appVersionName = "1.7.7"
+val appVersionName = "1.7.8"
 android {
     namespace = "com.tvphoto"
     compileSdk = 36
@@ -453,7 +453,14 @@ android {
         // nominal size, the adaptive-icon foreground ships in every density instead of only
         // xxxhdpi, and the banner gets a 1280x720 xxhdpi bucket so the row does not upscale
         // the 640px one. versionCode 59.
-        versionCode = 59
+        // 60 is 1.7.8, the icon fix that should have been the first try. The density buckets
+        // were the trap: a television's launcher picks the folder by the TV's own density,
+        // which this app has no way to read, and whatever it picks was rendered at the phone
+        // launcher's nominal size. The legacy bitmap now lives in mipmap-nodpi at 512px, a
+        // density-independent resource the framework never scales, so the tile gets the full
+        // source and downscales it instead of stretching a 96 or 144px bitmap up. The adaptive
+        // icon stays in anydpi-v26 for televisions on Android 8+. versionCode 60.
+        versionCode = 60
         versionName = appVersionName
 
         // How long the app may sit untouched before the 屏保相册 starts playing. The release
